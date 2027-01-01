@@ -178,75 +178,14 @@ const DR_SIDEBAR = (() => {
   const rangeExprEl = document.getElementById('rangeExpr');
 
   // ----- Lens control -----
-  // The stops are ordered by step, finest on the left and coarsest on the right,
-  // not by offset. The two orders differ at one pair: stepForOffset gives -0.25 a
-  // finer step than -0.5. e.g. at an order of magnitude of 6 the steps run
-  //   -2:10k  -1.5:50k  -1:100k  -0.25:250k  -0.5:500k
-  //    0:1M   0.25:2.5M  0.5:5M    1:10M
-  const STOPS = [-2, -1.5, -1, -0.25, -0.5, 0, 0.25, 0.5, 1];
-
   const lensControlEl = document.getElementById('lensControl');
-  const topThumb = document.getElementById('topThumb');
-  const otherThumb = document.getElementById('otherThumb');
-  const trackEl = document.getElementById('dualWrap').querySelector('.dual-track');
-  const ticksEl = document.getElementById('dualWrap').querySelector('.dual-ticks');
-
-  function drawLensScale() {
-    ticksEl.style.gridTemplateColumns = `repeat(${STOPS.length}, 1fr)`;
-    for (const stop of STOPS) {
-      const tick = document.createElement('span');
-      tick.className = stop === 0 ? 't zero' : 't';
-      ticksEl.appendChild(tick);
-    }
-    for (const [thumb, value] of [[topThumb, topVal], [otherThumb, otherVal]]) {
-      thumb.setAttribute('aria-valuemin', String(Math.min(...STOPS)));
-      thumb.setAttribute('aria-valuemax', String(Math.max(...STOPS)));
-      thumb.setAttribute('aria-valuenow', String(value));
-    }
-  }
-
-  let topVal = DR_DEFAULTS.offsetTop;
-  let otherVal = DR_DEFAULTS.offsetOther;
-  let coupled = true;
-
-  function snap(v) {
-    let best = STOPS[0];
-    let bestDist = Infinity;
-    for (const s of STOPS) {
-      const d = Math.abs(s - v);
-      if (d < bestDist) { bestDist = d; best = s; }
-    }
-    return best;
-  }
-  // The track position of a stop, as a percentage of the track width: the
-  // centre of its column. Every stop has a column of equal width, one per tick,
-  // because the stop values are unevenly spaced. A value off the stops counts as
-  // its nearest stop.
-  function stopPosition(v) {
-    const k = STOPS.indexOf(snap(v));
-    return (k + 0.5) / STOPS.length * 100;
-  }
-
-  // The stop whose column holds a point on the track. The ratio is the point's
-  // distance from the track's left end, as a share of the track width.
-  function stopAtRatio(ratio) {
-    return stopAt(Math.floor(ratio * STOPS.length));
-  }
-
-  // An index past either end takes that end's stop.
-  function stopAt(k) {
-    return STOPS[Math.max(0, Math.min(STOPS.length - 1, k))];
-  }
-
-  function renderLensControl() {
-    topThumb.style.left = stopPosition(topVal) + '%';
-    otherThumb.style.left = stopPosition(otherVal) + '%';
-    otherThumb.classList.toggle('coupled', coupled);
-    lensControlEl.classList.toggle('coupled', coupled);
-    topThumb.setAttribute('aria-valuenow', String(topVal));
-    otherThumb.setAttribute('aria-valuenow', String(otherVal));
-    renderLensPreview();
-  }
+  const lensControl = DR_LENS_CONTROL.createLensControl(document.getElementById('dualWrap'), {
+    onDraw() {
+      lensControlEl.classList.toggle('coupled', lensControl.isCoupled());
+      renderLensPreview();
+    },
+    onMove: applyNow,
+  });
 
   // ----- Lens preview -----
   const topPreviewEl = document.getElementById('topPreview');
@@ -340,8 +279,9 @@ const DR_SIDEBAR = (() => {
 
   function renderLensPreview() {
     const { top, other } = cachedSamples || { top: [], other: [] };
-    renderTopPreview(topPreviewEl, top, topVal, cachedMaxMag);
-    renderOtherPreview(otherPreviewEl, other, otherVal);
+    const { offsetTop, offsetOther } = lensControl.lens();
+    renderTopPreview(topPreviewEl, top, offsetTop, cachedMaxMag);
+    renderOtherPreview(otherPreviewEl, other, offsetOther);
   }
 
   function metricText(value, decimals, suffix = '') {
@@ -388,83 +328,6 @@ const DR_SIDEBAR = (() => {
     }, { tabId: boundTab.tabId() });
   }
 
-  function decouple() {
-    if (coupled) {
-      coupled = false;
-      renderLensControl();
-    }
-  }
-  function recoupleIfMatched() {
-    if (!coupled && otherVal === topVal) {
-      coupled = true;
-      renderLensControl();
-    }
-  }
-
-  // Move the 'top' or 'other' thumb to a stop, then redraw and apply. While the
-  // lens control is coupled, this function moves the other thumb with the top
-  // thumb.
-  function setThumbValue(which, stop) {
-    if (which === 'top') {
-      if (topVal === stop && (!coupled || otherVal === stop)) return;
-      topVal = stop;
-      if (coupled) otherVal = stop;
-    } else {
-      if (otherVal === stop) return;
-      otherVal = stop;
-    }
-    renderLensControl();
-    applyNow();
-  }
-
-  function startDrag(which, thumb) {
-    return function (e) {
-      if (e.cancelable) e.preventDefault();
-      if (which === 'other') decouple();
-      const rect = trackEl.getBoundingClientRect();
-      if (thumb.setPointerCapture && e.pointerId !== undefined) {
-        try { thumb.setPointerCapture(e.pointerId); } catch (_) {}
-      }
-      function move(ev) {
-        setThumbValue(which, stopAtRatio((ev.clientX - rect.left) / rect.width));
-      }
-      function up() {
-        document.removeEventListener('pointermove', move);
-        document.removeEventListener('pointerup', up);
-        document.removeEventListener('pointercancel', up);
-        recoupleIfMatched();
-      }
-      document.addEventListener('pointermove', move);
-      document.addEventListener('pointerup', up);
-      document.addEventListener('pointercancel', up);
-      move(e);
-    };
-  }
-
-  function moveThumbByKey(which, delta) {
-    const cur = which === 'top' ? topVal : otherVal;
-    const next = stopAt(STOPS.indexOf(cur) + delta);
-    if (which === 'other') decouple();
-    setThumbValue(which, next);
-    recoupleIfMatched();
-  }
-
-  function thumbKeyHandler(which) {
-    return (e) => {
-      let delta = 0;
-      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') delta = 1;
-      else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') delta = -1;
-      if (delta === 0) return;
-      e.preventDefault();
-      moveThumbByKey(which, delta);
-    };
-  }
-
-  for (const [which, thumb] of [['top', topThumb], ['other', otherThumb]]) {
-    thumb.addEventListener('pointerdown', startDrag(which, thumb));
-    thumb.addEventListener('keydown', thumbKeyHandler(which));
-  }
-
   function currentSettings() {
     const switches = {};
     forEachSwitch((name, el) => { switches[name] = el.checked; });
@@ -475,8 +338,7 @@ const DR_SIDEBAR = (() => {
     return Object.assign({ enabled: enabledEl.checked }, switches, {
       dateGranularity: dateGranularityEl.value,
       timeGranularity: timeGranularityEl.value,
-      offsetTop: topVal,
-      offsetOther: otherVal,
+    }, lensControl.lens(), {
       numTop: DR_DEFAULTS.numTop,
       rangeExpr: rangeExprEl.value,
     });
@@ -568,10 +430,7 @@ const DR_SIDEBAR = (() => {
     forEachSwitch((name, el) => { el.checked = !!s[name]; });
     dateGranularityEl.value = s.dateGranularity;
     timeGranularityEl.value = s.timeGranularity;
-    topVal = snap(s.offsetTop);
-    otherVal = snap(s.offsetOther);
-    coupled = (topVal === otherVal);
-    renderLensControl();
+    lensControl.drawLens(s);
     rangeExprEl.value = s.rangeExpr;
   }
 
@@ -742,7 +601,6 @@ const DR_SIDEBAR = (() => {
   DR_BUS.request('request:submitsOn', {}, (on) => {
     captureSectionEl.hidden = on !== true;
   });
-  drawLensScale();
 
   setTableBound(false);
 
@@ -762,8 +620,6 @@ const DR_SIDEBAR = (() => {
     renderTopPreview,
     renderOtherPreview,
     drawLensMetrics,
-    STOPS,
-    stopPosition,
     createBoundTab,
   };
 })();

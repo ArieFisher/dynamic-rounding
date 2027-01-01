@@ -732,7 +732,6 @@ function makeFakeElement(tagName, opts) {
   const onceFns = new Set();
   const classes = options.classes || new Set();
   const attributes = {};
-  const queried = {};
   let ownText = '';
   let html = '';
   const el = {
@@ -787,17 +786,11 @@ function makeFakeElement(tagName, opts) {
       return child;
     },
     remove() { if (el.parentElement) el.parentElement.removeChild(el); },
+    // A closed shadow root, which only a test reaches, as el.shadow.
+    attachShadow() { el.shadow = makeFakeElement(); return el.shadow; },
     contains(node) {
       return node === el ||
         el.children.some((child) => child === node || (typeof child.contains === 'function' && child.contains(node)));
-    },
-    // One child per selector, so a test reaches the element the page grabbed.
-    querySelector(selector) {
-      if (!queried[selector]) {
-        queried[selector] = makeFakeElement();
-        el.appendChild(queried[selector]);
-      }
-      return queried[selector];
     },
     querySelectorAll() { return []; },
     matches() { return false; }, closest() { return null; },
@@ -840,26 +833,91 @@ function createTablePillboxWithSpies(table) {
   return buttonEl;
 }
 
-// Simulate a touch second-tap (two pointerdown+click sequences) on buttonEl.
-function fireTouchSecondTap(buttonEl) {
-  const origSetTimeout = global.setTimeout;
-  const origClearTimeout = global.clearTimeout;
-  global.setTimeout = () => 99;
-  global.clearTimeout = () => {};
+// Simulate one touch tap on a button element: the press, its end, and the click.
+function fireTouchTap(buttonEl) {
+  buttonEl.fire('pointerdown', { pointerType: 'touch', button: 0 });
+  buttonEl.fire('pointerup', { pointerType: 'touch' });
+  withCreateTreeWalker(function () { buttonEl.fire('click', { stopPropagation() {} }); });
+}
 
-  // First tap: expand
-  buttonEl.dispatchEvent({ type: 'pointerdown', pointerType: 'touch', stopPropagation() {} });
-  const clickHandlers = buttonEl._listeners['click'] || [];
-  clickHandlers.forEach(fn => fn({ stopPropagation() {}, type: 'click' }));
+// The lens control builds its own elements, so a test reaches each by its class.
+function lensControlPart(wrapEl, className) {
+  return wrapEl.children.find((el) => el.className === className);
+}
 
-  // Second tap: toggle
-  buttonEl.dispatchEvent({ type: 'pointerdown', pointerType: 'touch', stopPropagation() {} });
-  withCreateTreeWalker(function() {
-    clickHandlers.forEach(fn => fn({ stopPropagation() {}, type: 'click' }));
+// The height of every fake div on the page below, the lens popover's host included.
+const LENS_POPOVER_TEST_HEIGHT = 56;
+
+/**
+ * Run a test on two registered tables, each with a real table pillbox, on a
+ * fake page whose timers wait. Table A starts as the active table. The body
+ * receives:
+ *   - a and b: { table, button } for each table.
+ *   - popover(): the lens popover's host element, or null when none is open.
+ *   - hover(a): a mouse that stays on a table's table pillbox past the open delay.
+ *   - lensPart(className): one element of the open lens popover's lens control.
+ *   - thumb(which): its 'top' or 'other' thumb.
+ *   - press(thumb, key): an arrow key on a thumb.
+ *   - wait(ms): run each timer set for ms that is not cleared.
+ *   - firePage(type, evt): an event on the document.
+ *   - published: each [topic, payload] published, in order.
+ */
+function withLensPopoverPage(body) {
+  const saved = { document: global.document, setTimeout: global.setTimeout, clearTimeout: global.clearTimeout,
+    publish: DR_BUS.publish, active: activeTable };
+  const page = makeFakeElement('body');
+  const doc = Object.assign(makeFakeElement('document'), {
+    body: page, head: makeFakeElement('head'),
+    createElement: (tag) => giveBox(makeFakeElement(tag), { height: tag === 'div' ? LENS_POPOVER_TEST_HEIGHT : 0 }),
   });
-
-  global.setTimeout = origSetTimeout;
-  global.clearTimeout = origClearTimeout;
+  const timers = [];
+  const published = [];
+  global.document = doc;
+  global.setTimeout = (fn, ms) => timers.push({ fn, ms });
+  global.clearTimeout = (id) => { if (timers[id - 1]) timers[id - 1].fn = null; };
+  const addTable = () => {
+    const table = makeTablePillboxTestTable([
+      [{ tag: 'td', text: 'H1' }, { tag: 'td', text: 'Col2' }],
+      [{ tag: 'td', text: '8,584,629' }, { tag: 'td', text: '286' }],
+    ]);
+    registerDataTable(table);
+    return { table, button: page.children[page.children.length - 1] };
+  };
+  const popover = () => page.children.find((el) => el.shadow) || null;
+  const lensPart = (className) => lensControlPart(popover().shadow.children[0].children[0], className);
+  const wait = (ms) => {
+    for (const timer of timers.filter((t) => t.fn && t.ms === ms)) {
+      const { fn } = timer;
+      timer.fn = null;
+      fn();
+    }
+  };
+  const a = addTable();
+  const b = addTable();
+  DR_BUS.publish('intent:activateTable', { table: a.table, change: 'switched' });
+  DR_BUS.publish = (topic, payload) => { published.push([topic, payload]); saved.publish(topic, payload); };
+  try {
+    withCreateTreeWalker(() => body({
+      a, b, popover, published, lensPart, wait,
+      hover({ button }) {
+        button.fire('pointerenter', { pointerType: 'mouse' });
+        wait(LENS_POPOVER_OPEN_DELAY_MS);
+      },
+      thumb: (which) => lensPart('dual-thumb ' + which),
+      press: (thumb, key) => thumb.fire('keydown', { key, preventDefault() {} }),
+      firePage: (type, evt) => doc.fire(type, evt),
+    }));
+  } finally {
+    DR_BUS.publish = saved.publish;
+    for (const { table } of [a, b]) {
+      removeTablePillbox(table);
+      DR_MODEL.unregisterTable(table);
+    }
+    activeTable = saved.active;
+    global.document = saved.document;
+    global.setTimeout = saved.setTimeout;
+    global.clearTimeout = saved.clearTimeout;
+  }
 }
 
 // A mock cell built from segments in page order, each
@@ -2595,16 +2653,21 @@ function makeIssue251SidebarHarness(opts) {
   let sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
   let evalError = null;
   let sidebar = null;
+  let lensControl = null;
   if (opts && opts.screenshotOn) {
     const off = 'const CAPTURE_SCREENSHOT_ON = false;';
     if (!sidebarSrc.includes(off)) evalError = new Error('sidebar.js holds no screenshot constant set to off');
     sidebarSrc = sidebarSrc.replace(off, 'const CAPTURE_SCREENSHOT_ON = true;');
   }
   try {
-    sidebar = eval(constantsCode + '\n' + sidebarCoreCode + '\n' + busCode + '\n' + sidebarSrc + '\nDR_SIDEBAR;');
+    [sidebar, lensControl] = eval([constantsCode, sidebarCoreCode, busCode, lensControlCode, sidebarSrc,
+      '[DR_SIDEBAR, DR_LENS_CONTROL];'].join('\n'));
   } catch (e) {
     evalError = e;
   }
+
+  // A sidebar that did not load has no lens control.
+  const lensPart = (className) => elsById.dualWrap && lensControlPart(elsById.dualWrap, className);
 
   return {
     statusEl, enabledEl, rangeExprEl, bodyClasses, evalError, tabMessages, tabRequests, captureMarkEls,
@@ -2614,6 +2677,8 @@ function makeIssue251SidebarHarness(opts) {
     tabListeners,
     // The sidebar's package object, or null when the sidebar did not load.
     sidebar,
+    // The lens control's package object, or null when the sidebar did not load.
+    lensControl,
     // The requests the sidebar sent to the service worker.
     pageMessages,
     // The page body, for the listeners the sidebar registers there.
@@ -2628,7 +2693,10 @@ function makeIssue251SidebarHarness(opts) {
     windowCloses() { return windowCloses; },
     // Fake the track's size before the press: the drag handler reads the
     // track's box once, at pointer down.
-    track: captureDoc.getElementById('dualWrap').querySelector('.dual-track'),
+    track: lensPart('dual-track'),
+    ticks: lensPart('dual-ticks'),
+    topThumb: lensPart('dual-thumb top'),
+    otherThumb: lensPart('dual-thumb other'),
     // The settings the redraw read answers with; a test that changes a field
     // changes the next answer.
     modelSettings,
@@ -2788,7 +2856,7 @@ function withSidebarLens(topStop, otherStop, body) {
   withSidebarHarness('lens control', {}, (h) => {
     const lens = sidebarLens(h);
     lens.draw(LENS_STOPS[topStop], LENS_STOPS[otherStop]);
-    body(h, lens, h.el('topThumb'), h.el('otherThumb'));
+    body(h, lens, h.topThumb, h.otherThumb);
   });
 }
 

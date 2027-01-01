@@ -131,47 +131,6 @@
     .lbl.top { color: #1a73e8; }
     .lbl.other { color: #b3623d; }
     #lensControl.coupled .lbl.other { color: #c48a6a; }
-    .dual-wrap {
-      position: relative;
-      height: 56px;
-    }
-    .dual-track {
-      position: absolute;
-      left: 0; right: 0; top: 26px;
-      height: 4px; background: #d6d9de; border-radius: 999px;
-    }
-    .dual-ticks {
-      /* 20px centres each 12px tick on the top thumb's centre, at 26px. */
-      position: absolute; left: 0; right: 0; top: 20px;
-      display: grid;
-      pointer-events: none;
-    }
-    .dual-ticks .t {
-      height: 12px; width: 2px; background: #b5b9c0;
-      justify-self: center; border-radius: 1px;
-    }
-    .dual-ticks .t.zero {
-      background: #7a8089;
-      height: 14px;
-    }
-    .dual-thumb {
-      position: absolute; top: 26px; transform: translate(-50%, -50%);
-      width: 18px; height: 18px; border-radius: 50%;
-      border: 2px solid #fff;
-      box-shadow: 0 1px 3px rgba(0,0,0,.25);
-      cursor: pointer;
-      transition: left .12s ease, background .15s;
-      touch-action: none;
-    }
-    .dual-thumb.top { background: #1a73e8; z-index: 2; }
-    .dual-thumb.other {
-      background: #b3623d; z-index: 1;
-      border-radius: 0 0 12px 12px;
-      height: 14px;
-      top: 42px;
-    }
-    .dual-thumb.other.coupled { background: #c48a6a; }
-    .dual-thumb:focus-visible,
     .capture-mark:focus-visible {
       outline: 2px solid #1a73e8;
       outline-offset: 2px;
@@ -341,14 +300,7 @@
     <div class="lens-control" id="lensControl">
       <div class="lbl top">largest numbers</div>
       <div class="lens-preview" id="topPreview"></div>
-      <div class="dual-wrap" id="dualWrap">
-        <div class="dual-track"></div>
-        <div class="dual-ticks" aria-hidden="true"></div>
-        <div class="dual-thumb other coupled" id="otherThumb" tabindex="0" role="slider"
-             aria-label="all other numbers offset"></div>
-        <div class="dual-thumb top" id="topThumb" tabindex="0" role="slider"
-             aria-label="largest numbers offset"></div>
-      </div>
+      <div id="dualWrap"></div>
       <div class="lbl other">all other numbers</div>
       <div class="lens-preview" id="otherPreview"></div>
     </div>
@@ -458,6 +410,7 @@
   <script src="core/reader.js"></script>
   <script src="core/write-back.js"></script>
   <script src="app/bus.js"></script>
+  <script src="lens-control.js"></script>
   <script src="sidebar.js"></script>
 </body>
 </html>

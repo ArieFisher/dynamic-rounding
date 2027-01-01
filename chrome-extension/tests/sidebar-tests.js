@@ -93,7 +93,7 @@ withSidebarHarness('sample text', {}, ({ sidebar }) => {
 // the other band's preview lists its samples in the order they arrive
 // step labels in both bands' previews
 // ---------------------------------------------------------------------------
-withSidebarHarness('lens preview layout', {}, ({ sidebar }) => {
+withSidebarHarness('lens preview layout', {}, ({ sidebar, lensControl }) => {
   // Each row: an order of magnitude and its label, across every magnitude
   // suffix.
   const OOM_LABEL_CASES = [
@@ -106,11 +106,11 @@ withSidebarHarness('lens preview layout', {}, ({ sidebar }) => {
   }
 
   // -------------------------------------------------------------------------
-  // Lens control stops: the comment beside STOPS in sidebar.js holds why the
+  // Lens control stops: the comment beside STOPS in lens-control.js holds why the
   // stops follow the step, not the offset. Assert stepForOffset strictly
   // increases across STOPS for several magnitudes.
   // -------------------------------------------------------------------------
-  const { STOPS } = sidebar;
+  const { STOPS } = lensControl;
   eq('lens control stops: STOPS has 9 stops', STOPS.length, 9);
 
   for (const mag of [6, 5, 3, 9]) {
@@ -294,9 +294,7 @@ withSidebarHarness('lens preview layout', {}, ({ sidebar }) => {
 // ---------------------------------------------------------------------------
 
 withSidebarHarness('thumb position', {}, (h) => {
-  const sidebarHtmlSrc = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
-
-  const { STOPS: stops, stopPosition } = h.sidebar;
+  const { STOPS: stops, stopPosition } = h.lensControl;
   const N = stops.length;
   const TOL = 1e-6;
 
@@ -312,20 +310,20 @@ withSidebarHarness('thumb position', {}, (h) => {
   });
 
   // --- The drawn ticks: the stopPosition formula assumes N equal columns ---
-  const ticksEl = h.el('dualWrap').querySelector('.dual-ticks');
+  const ticksEl = h.ticks;
   eq('thumb position: the nine stops draw nine ticks, the sixth (0) marked zero',
     ticksEl.children.map((tick) => tick.className),
     ['t', 't', 't', 't', 't', 't zero', 't', 't', 't']);
   eq('thumb position: the nine stops draw a grid of nine equal columns',
     ticksEl.style.gridTemplateColumns, 'repeat(9, 1fr)');
   eq('thumb position: the stops from -2 to 1 give each thumb the range -2 to 1',
-    ['topThumb', 'otherThumb'].map((id) =>
-      [h.el(id).getAttribute('aria-valuemin'), h.el(id).getAttribute('aria-valuemax')]),
+    [h.topThumb, h.otherThumb].map((thumb) =>
+      [thumb.getAttribute('aria-valuemin'), thumb.getAttribute('aria-valuemax')]),
     [['-2', '1'], ['-2', '1']]);
 
   // --- Vertical CSS — .dual-ticks uses top: 20px ---
   eq('thumb position: .dual-ticks CSS top is 20px',
-    /\.dual-ticks\s*\{[^}]*top:\s*20px/.test(sidebarHtmlSrc), true);
+    /\.dual-ticks\s*\{[^}]*top:\s*20px/.test(lensControlCode), true);
 });
 
 // ---------------------------------------------------------------------------
@@ -662,7 +660,7 @@ const SINGLE_READ_SAMPLES = {
     h.dispatch({ topic: 'state:tableSwitched' });
     const COLUMN_COUNT = 9;
     eq('lens thumbs: offsets -2 and 1 place the top thumb in the first column and the other thumb in the last',
-      [h.el('topThumb').style.left, h.el('otherThumb').style.left],
+      [h.topThumb.style.left, h.otherThumb.style.left],
       [(0.5 / COLUMN_COUNT * 100) + '%', (8.5 / COLUMN_COUNT * 100) + '%']);
   });
 })();
@@ -1303,7 +1301,7 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
     withSidebarHarness('bound tab page', { noTabs: true }, (h) => {
       const lens = sidebarLens(h);
       eq('bound tab page: a page with no tabs interface runs its opening read, which draws the defaults',
-        [lens.indexOf(h.el('topThumb')), lens.indexOf(h.el('otherThumb'))],
+        [lens.indexOf(h.topThumb), lens.indexOf(h.otherThumb)],
         [DR_DEFAULTS.offsetTop, DR_DEFAULTS.offsetOther].map((offset) => LENS_STOPS.indexOf(offset)));
       eq('bound tab page: a page with no tabs interface shows the unbound state',
         [h.bodyClasses.has('unbound'), h.statusEl.textContent], [true, SIDEBAR_UNBOUND_MESSAGE]);
@@ -1407,8 +1405,8 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
 (function lensControlKeyboardRecoupling() {
   withSidebarHarness('lens keyboard', {}, (h) => {
 
-  const topThumb = h.el('topThumb');
-  const otherThumb = h.el('otherThumb');
+  const topThumb = h.topThumb;
+  const otherThumb = h.otherThumb;
   const press = (thumb, key) => thumb.fire('keydown', { key, preventDefault() {} });
   const writeCount = () => h.tabMessages.filter((m) => m.topic === 'request:applySettings').length;
 
@@ -1692,8 +1690,8 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
 (function drawControlsFromSettings() {
   withSidebarHarness('draw controls', {}, (h) => {
   const lens = sidebarLens(h);
-  const topThumb = h.el('topThumb');
-  const otherThumb = h.el('otherThumb');
+  const topThumb = h.topThumb;
+  const otherThumb = h.otherThumb;
   const switchNames = Object.keys(DR_DEFAULTS).filter((key) => key.startsWith('simplify'));
   eq('draw controls: the shipped defaults hold switches to draw (fails closed on an empty list)',
     switchNames.length > 0, true);
@@ -1848,7 +1846,7 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
     maxMag: 6,
   };
   h.dispatch({ topic: 'state:tableSwitched' });
-  h.el('topThumb').fire('keydown', { key: 'ArrowRight', preventDefault() {} });
+  h.topThumb.fire('keydown', { key: 'ArrowRight', preventDefault() {} });
   eq('lens preview: moving the top thumb one stop right redraws the top band and the other rows on the new offset',
     [cellTexts(previews()[0][0])[2], cellTexts(previews()[1][0])[2]],
     ['nearest 1M', '8,000 (1k)']);
@@ -2343,9 +2341,9 @@ const SUBMIT_FAILED_TEXT = 'Submit failed; your remarks are kept.';
 (function lensThumbsStartCoupled() {
   withSidebarHarness('lens start', { pageAnswers: false }, (h) => {
   const lens = sidebarLens(h);
-  h.el('topThumb').fire('keydown', { key: 'ArrowRight', preventDefault() {} });
+  h.topThumb.fire('keydown', { key: 'ArrowRight', preventDefault() {} });
   eq('lens start: a sidebar no page has answered moves the other thumb with the top thumb',
-    [lens.indexOf(h.el('topThumb')), lens.indexOf(h.el('otherThumb'))],
+    [lens.indexOf(h.topThumb), lens.indexOf(h.otherThumb)],
     [LENS_DEFAULT_STOP + 1, LENS_DEFAULT_STOP + 1]);
   });
 })();
@@ -2359,7 +2357,7 @@ const SUBMIT_FAILED_TEXT = 'Submit failed; your remarks are kept.';
     };
     h.dispatch({ topic: 'state:tableSwitched' });
     eq('draw controls: settings with no offset draw both thumbs on the first stop, coupled',
-      [lens.indexOf(h.el('topThumb')), lens.indexOf(h.el('otherThumb')), h.el('otherThumb').classList.contains('coupled')],
+      [lens.indexOf(h.topThumb), lens.indexOf(h.otherThumb), h.otherThumb.classList.contains('coupled')],
       [0, 0, true]);
   });
 })();
@@ -2405,7 +2403,7 @@ const SUBMIT_FAILED_TEXT = 'Submit failed; your remarks are kept.';
       };
       h.dispatch({ topic: 'state:tableSwitched' });
       eq('draw controls: an offset of ' + offset + ', halfway between two stops, draws the thumbs on stop ' + stop,
-        [lens.indexOf(h.el('topThumb')), lens.indexOf(h.el('otherThumb'))], [stop, stop]);
+        [lens.indexOf(h.topThumb), lens.indexOf(h.otherThumb)], [stop, stop]);
     }
   });
 })();

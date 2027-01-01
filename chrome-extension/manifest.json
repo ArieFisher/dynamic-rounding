@@ -40,6 +40,7 @@
         "lib/dr-capture/redact.js",
         "app/bus.js",
         "app/model.js",
+        "lens-control.js",
         "table-pillbox-view.js",
         "toast-view.js",
         "content.js"
