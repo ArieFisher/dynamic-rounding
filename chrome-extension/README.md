@@ -16,7 +16,7 @@ A table loses its original values when a content script re-injection empties the
 
 ## The lens popover
 
-A mouse that stays on a table pillbox for 300 milliseconds opens the lens popover, a small card under it that holds the sidebar's lens control and nothing else. By touch or pen, a tap toggles the table and a half-second press opens the lens popover. Enter toggles when the table pillbox has the keyboard focus, and no key opens the lens popover; the sidebar's lens control takes the arrow keys.
+A mouse that stays on a table pillbox for 300 milliseconds opens the lens popover, a small card above it, or below it when the window has no room above, that holds the sidebar's lens control and nothing else. By touch or pen, a tap toggles the table and a half-second press opens the lens popover. Enter toggles when the table pillbox has the keyboard focus, and no key opens the lens popover; the sidebar's lens control takes the arrow keys.
 
 - **Opening it makes its table active,** so an open sidebar switches to that table. It changes nothing on the page.
 - **A moved thumb saves the lens at once,** and the sidebar's thumbs move with it, as the lens popover's thumbs move with the sidebar's. A table that is off stays off and keeps the new lens for its next press.

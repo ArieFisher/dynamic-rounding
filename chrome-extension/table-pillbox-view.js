@@ -548,20 +548,21 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
     if (lensPopover) lensPopover.lensControl.drawLens(DR_MODEL.getTableSettings(lensPopover.table));
   }
 
-  // Below the expanded table pillbox, with their right edges in line, or above it
-  // near the window's bottom edge. The button's top-left corner stays in place
-  // while the button expands, so the lens popover is placed from that corner. It
-  // reads the button's own left and top, because both elements sit in the page
-  // body, and a page that positions its body shifts both by the same distance.
+  // Above the expanded table pillbox, with their right edges in line, so the
+  // lens popover covers none of the table's values while a thumb moves. It goes
+  // below when the window has no room above. The button's top-left corner stays
+  // in place while the button expands, so the lens popover is placed from that
+  // corner. It reads the button's own left and top, because both elements sit in
+  // the page body, and a page that positions its body shifts both by the same
+  // distance.
   function positionLensPopover() {
     const { hostEl, button } = lensPopover;
     const corner = button.getBoundingClientRect();
     const toLeft = TABLE_PILLBOX_HIT_PAD_PX + TABLE_PILLBOX_EXPANDED_WIDTH_PX - LENS_POPOVER_WIDTH_PX;
     const toBelow = TABLE_PILLBOX_EXPANDED_HEIGHT_PX + 2 * TABLE_PILLBOX_HIT_PAD_PX;
     const height = hostEl.getBoundingClientRect().height;
-    const fitsBelow = corner.top + toBelow + height <= window.innerHeight;
     hostEl.style.left = parseFloat(button.style.left) + Math.max(-corner.left, toLeft) + 'px';
-    hostEl.style.top = parseFloat(button.style.top) + (fitsBelow ? toBelow : -height) + 'px';
+    hostEl.style.top = parseFloat(button.style.top) + (corner.top >= height ? -height : toBelow) + 'px';
   }
 
   function repositionAllTablePillboxes() {
