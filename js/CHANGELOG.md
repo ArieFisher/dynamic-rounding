@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Fewer counts and amounts read as a postal address.** A street word counts at the end of its phrase, or in a capitalized street name. "Close", "Park", "Point", "Row", "Run", and "Walk" count only with a capital letter. A currency code or a currency word beside a number, or a percent sign after it, keeps it a number.
+  Before: `ROUND_DYNAMIC("1250 people walk to work")` → `"1250 people walk to work"` and `ROUND_DYNAMIC("1250 USD per court")` → `"1250 USD per court"`
+  After: `ROUND_DYNAMIC("1250 people walk to work")` → `"1,500 people walk to work"` and `ROUND_DYNAMIC("1250 USD per court")` → `"1,500 USD per court"`
+- **More postal addresses stay as written in full.** A street name can hold accented letters and letters outside A to Z, and a ZIP code after a capitalized city needs no state code.
+  Before: `ROUND_DYNAMIC("742 Curé-Labelle Blvd")` → `"750 Curé-Labelle Blvd"` and `ROUND_DYNAMIC("1250 Main St, Springfield 62704")` → `"1250 Main St, Springfield 65,000"`
+  After: `ROUND_DYNAMIC("742 Curé-Labelle Blvd")` → `"742 Curé-Labelle Blvd"` and `ROUND_DYNAMIC("1250 Main St, Springfield 62704")` → `"1250 Main St, Springfield 62704"`
+
 ## [0.6.45] - 2026-12-31
 
 ### Fixed
