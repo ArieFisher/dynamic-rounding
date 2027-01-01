@@ -1158,6 +1158,15 @@ const topicsOf = (published) => published.map(([topic]) => topic);
   }
 })();
 
+(function lensPopover_lensLabelsOfNumbersThatArriveLater() {
+  withLensPopoverPage(({ a, hover, lensLabels }) => {
+    DR_MODEL.setTableMaxMagnitude(a.table, null);
+    hover(a);
+    eq('lens labels: a table turned on before its numbers arrived reads them from its dataset',
+      lensLabels()[0].textContent, '100+ → nearest 50');
+  });
+})();
+
 (function lensPopover_lensLabelsFollowTheThumbs() {
   withLensPopoverPage(({ a, hover, thumb, press, lensLabels }) => {
     DR_MODEL.setTableSettings(a.table, { offsetTop: 0, offsetOther: 0 }, 'page');
@@ -1324,6 +1333,24 @@ const topicsOf = (published) => published.map(([topic]) => topic);
     closeLensPopover();
     eq('lens popover: once it closes, the table pillbox moves to the table\'s new right edge',
       parseFloat(opened[0]) - parseFloat(a.button.style.left), 70);
+  });
+})();
+
+(function tablePillbox_staysUnderTheMouseThatClickedIt() {
+  withLensPopoverPage(({ a }) => {
+    const setRight = (right) => {
+      a.table.getBoundingClientRect = () => makeBoxRect(100, 100, right - 100, 100);
+      positionTablePillbox(a.table);
+      return parseFloat(a.button.style.left);
+    };
+    const start = setRight(500);
+    a.button.fire('click', { pointerType: 'mouse', detail: 1, stopPropagation() {} });
+    eq('table pillbox: a click that narrows the table leaves it under the mouse', setRight(430), start);
+    a.button.fire('pointerleave', MOUSE);
+    eq('table pillbox: once the mouse leaves, it moves to the table\'s new right edge',
+      start - parseFloat(a.button.style.left), 70);
+    a.button.fire('click', { pointerType: 'touch', detail: 1, stopPropagation() {} });
+    eq('table pillbox: a touch tap does not hold it', start - setRight(400), 100);
   });
 })();
 
