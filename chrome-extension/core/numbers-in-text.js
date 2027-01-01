@@ -62,6 +62,8 @@ const DR_NUMBERS_IN_TEXT = (() => {
   const CURRENCY_WORD_PATTERN = '(?<!' + LETTER_PATTERN + ')(?:' + DR_READER.CURRENCY_WORDS
     .flatMap((word) => [word, word.normalize('NFD')])
     .map((word) => anyCaseSource(DR_READER.escapeRegexSource(word))).join('|') + ')';
+  // A currency word as its own token. A digit may follow it ("Kč12,345").
+  const CURRENCY_WORD_TOKEN = CURRENCY_WORD_PATTERN + '(?![\\p{L}\\p{M}])';
   // A character that joins the digits right after it to the text before them: an
   // underscore, "@", a dot, a comma, or a letter. A letter that ends a currency
   // word does not ("Kč12,345").
@@ -388,7 +390,8 @@ const DR_NUMBERS_IN_TEXT = (() => {
 
   return {
     LETTER_PATTERN,
-    CURRENCY_WORD_PATTERN,
+    CURRENCY_WORD_TOKEN,
+    CURRENCY_TOKEN,
     NUMBER_IN_TEXT_REGEX_GLOBAL,
     CURRENCY_CODE_TOKEN,
     anyCaseSource,

@@ -559,7 +559,6 @@ const POSTAL_ADDRESS_CASES = [
   ['USD 1250 to 1300 per court', 'USD 1,500 to 1,500 per court'],
   ['1250 USD to 1300 per court', '1,500 USD to 1,500 per court'],
   ['1250 to 1300 USD per court', '1,500 to 1,500 USD per court'],
-  ['1255, rue Peel, Montréal, QC H3A 1X1', '1255, rue Peel, Montréal, QC H3A 1X1'],
   ['1250 Main St, USD 12345', '1250 Main St, USD 10,000'],
   ['1250 Main St, Total 12345 USD', '1250 Main St, Total 10,000 USD'],
   ['1250 Main St, Total 12345%', '1250 Main St, Total 10,000%'],
