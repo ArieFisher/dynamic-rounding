@@ -1034,7 +1034,10 @@ const PLACEMENT_TABLE_RECT = { top: 200, bottom: 500, left: 100, right: 900, wid
 (function tablePillbox_touchTap_togglesState() {
   withLensPopoverPage(({ a, popover, wait }) => {
     fireTouchTap(a.button);
-    eq('table pillbox: one touch tap turns the table on',
+    eq('table pillbox: one touch tap turns a table that is on off',
+      [a.button.getAttribute('aria-pressed'), showsSimplified(a.table)], ['false', false]);
+    fireTouchTap(a.button);
+    eq('table pillbox: the next touch tap turns it on again',
       [a.button.getAttribute('aria-pressed'), showsSimplified(a.table)], ['true', true]);
     wait(LENS_POPOVER_LONG_PRESS_MS);
     eq('table pillbox: a touch tap opens no lens popover', popover(), null);
@@ -1064,9 +1067,9 @@ const topicsOf = (published) => published.map(([topic]) => topic);
     eq('lens popover: a mouse that stays past the open delay opens it and activates the table',
       [popover() !== null, activeTable === b.table, topicsOf(published)],
       [true, true, ['intent:activateTable', 'state:tableSwitched']]);
-    eq('lens popover: it shows the table\'s starting lens',
+    eq('lens popover: it shows the table\'s lens',
       ['top', 'other'].map((name) => Number(thumb(name).getAttribute('aria-valuenow'))), lcLensOf(b.table));
-    eq('lens popover: opening leaves the table off', DR_MODEL.isTableOn(b.table), false);
+    eq('lens popover: opening leaves the table on', DR_MODEL.isTableOn(b.table), true);
 
     hover(a);
     eq('lens popover: a hover on a second table pillbox replaces the first one\'s',
@@ -1097,6 +1100,78 @@ const topicsOf = (published) => published.map(([topic]) => topic);
   });
 })();
 
+(function lensPopover_opensOnlyForATableThatIsOn() {
+  withLensPopoverPage(({ a, b, popover, hover, wait, published }) => {
+    DR_BUS.publish('intent:toggleTable', { table: b.table });
+    DR_BUS.publish('intent:activateTable', { table: a.table, change: 'switched' });
+    published.length = 0;
+    hover(b);
+    eq('lens popover: a hover on the table pillbox of a table that is off opens nothing and activates nothing',
+      [popover(), activeTable === a.table, published.length], [null, true, 0]);
+
+    b.button.fire('pointerdown', { pointerType: 'touch', button: 0 });
+    wait(LENS_POPOVER_LONG_PRESS_MS);
+    eq('lens popover: a long touch press on a table that is off opens nothing', popover(), null);
+    b.button.fire('click', { pointerType: 'touch', detail: 1, stopPropagation() {} });
+    eq('lens popover: the end of that press turns the table on', DR_MODEL.isTableOn(b.table), true);
+
+    fireMouseClick(b.button);
+    b.button.fire('click', { pointerType: 'mouse', detail: 1, stopPropagation() {} });
+    eq('lens popover: a click that turns the table on opens nothing at once', [DR_MODEL.isTableOn(b.table), popover()], [true, null]);
+    wait(LENS_POPOVER_OPEN_DELAY_MS);
+    eq('lens popover: it opens once the mouse has stayed past the open delay', popover() !== null, true);
+  });
+})();
+
+(function lensPopover_reopensAfterAnUnusedClose() {
+  withLensPopoverPage(({ a, popover, hover, wait }) => {
+    hover(a);
+    wait(LENS_POPOVER_UNUSED_CLOSE_DELAY_MS);
+    eq('lens popover: a mouse that stays on the table pillbox closes it', popover(), null);
+    a.button.fire('pointerleave', MOUSE);
+    hover(a);
+    eq('lens popover: a mouse that leaves the table pillbox and comes back opens it again', popover() !== null, true);
+  });
+})();
+
+// Each row: the text of the table's one value, the offsets, and the two lens
+// labels.
+(function lensPopover_lensLabels() {
+  for (const [text, offsetTop, offsetOther, expected] of [
+    ['12,345', 0, -0.5, ['10k+ → nearest 10k', '< 10k → nearest 0.5 Order of Magnitude']],
+    ['8,584,629', -2, -2, ['1M+ → nearest 10k', '< 1M → nearest 0.01 Order of Magnitude']],
+    ['8,584,629', -0.25, -1.5, ['1M+ → nearest 250k', '< 1M → nearest 0.05 Order of Magnitude']],
+    ['250', 1, 0.25, ['100+ → nearest 1k', '< 100 → nearest 2.5 Order of Magnitude']],
+    ['0.25', 0, 1, ['0.1+ → nearest 0.1', '< 0.1 → nearest 10 Order of Magnitude']],
+    ['n/a', 0, 0, ['\u00a0', '\u00a0']],
+  ]) {
+    withLensPopoverPage(({ hover, lensLabels }) => {
+      const table = makeTablePillboxTestTable([[{ tag: 'td', text: 'H1' }, { tag: 'td', text: 'Col2' }],
+        [{ tag: 'td', text: 'Ayr' }, { tag: 'td', text }]]);
+      registerDataTable(table);
+      writeTableSettings(table, { enabled: true, offsetTop, offsetOther }, 'page');
+      hover({ button: tablePillboxes.get(table) });
+      eq(`lens labels: ${text} at ${offsetTop} and ${offsetOther}`, lensLabels().map((el) => el.textContent), expected);
+      removeTablePillbox(table);
+      DR_MODEL.unregisterTable(table);
+    });
+  }
+})();
+
+(function lensPopover_lensLabelsFollowTheThumbs() {
+  withLensPopoverPage(({ a, hover, thumb, press, lensLabels }) => {
+    DR_MODEL.setTableSettings(a.table, { offsetTop: 0, offsetOther: 0 }, 'page');
+    hover(a);
+    const colors = () => lensLabels().map((el) => el.style.color);
+    const { top, other, otherCoupled } = DR_LENS_CONTROL.THUMB_COLORS;
+    eq('lens labels: on coupled thumbs, each takes its thumb\'s color', colors(), [top, otherCoupled]);
+    press(thumb('other'), 'ArrowLeft');
+    eq('lens labels: a moved thumb changes its own lens label alone', lensLabels().map((el) => el.textContent),
+      ['100+ → nearest 100', '< 100 → nearest 0.5 Order of Magnitude']);
+    eq('lens labels: on thumbs that are not coupled, each takes its thumb\'s color', colors(), [top, other]);
+  });
+})();
+
 // Each row: what happens to an open lens popover, and whether it stays open.
 (function lensPopover_closing() {
   for (const [name, act, staysOpen] of [
@@ -1121,9 +1196,15 @@ const topicsOf = (published) => published.map(([topic]) => topic);
     ['another key', ({ firePage }) => firePage('keydown', { key: 'a' }), true],
     ['a press elsewhere on the page', ({ firePage }) => firePage('pointerdown', { target: {} }), false],
     ['a press inside it', ({ firePage, popover }) => firePage('pointerdown', { target: popover() }), true],
-    ['a press on its table pillbox', ({ a, firePage }) => {
-      firePage('pointerdown', { target: a.button });
-      fireMouseClick(a.button);
+    ['a press on its table pillbox that has not ended', ({ a, firePage }) => firePage('pointerdown', { target: a.button }), true],
+    ['a click that turns its table off', ({ a }) => fireMouseClick(a.button), false],
+    ['a sidebar apply that turns its table off', ({ a }) => askContentScript({ topic: 'request:applySettings',
+      settings: Object.assign(DR_MODEL.getTableSettings(a.table), { enabled: false }) }), false],
+    ['a click that turns another table off', ({ b }) => writeTableSettings(b.table, { enabled: false }, 'page'), true],
+    ['the mouse stays on its table pillbox', ({ wait }) => wait(LENS_POPOVER_UNUSED_CLOSE_DELAY_MS), false],
+    ['the mouse moves onto it and stays', ({ popover, wait }) => {
+      popover().fire('pointerenter', MOUSE);
+      wait(LENS_POPOVER_UNUSED_CLOSE_DELAY_MS);
     }, true],
     ['the removal of its table pillbox', ({ a }) => removeTablePillbox(a.table), false],
     ['the removal of another table pillbox', ({ b }) => removeTablePillbox(b.table), true],
@@ -1142,23 +1223,17 @@ const topicsOf = (published) => published.map(([topic]) => topic);
 })();
 
 (function lensPopover_movedThumbWritesTheLens() {
-  for (const startsOn of [false, true]) {
-    withLensPopoverPage(({ a, hover, thumb, press, published }) => {
-      if (startsOn) fireMouseClick(a.button);
-      hover(a);
-      published.length = 0;
-      press(thumb('other'), 'ArrowLeft');
-      const [top] = lcLensOf(a.table);
-      const other = Number(thumb('other').getAttribute('aria-valuenow'));
-      const state = startsOn ? 'on' : 'off';
-      eq(`lens popover: a moved thumb on a table that is ${state} writes the lens, and the table stays ${state}`,
-        [lcLensOf(a.table), other !== top, DR_MODEL.isTableOn(a.table), showsSimplified(a.table)],
-        [[top, other], true, startsOn, startsOn]);
-      const notice = published.find(([topic]) => topic === 'state:settingsChanged');
-      eq(`lens popover: the settings notice of a moved thumb on a table that is ${state} holds the source page`,
-        [notice[1].source, notice[1].settings.offsetOther], ['page', other]);
-    });
-  }
+  withLensPopoverPage(({ a, hover, thumb, press, published }) => {
+    hover(a);
+    press(thumb('other'), 'ArrowLeft');
+    const [top, other] = lcLensOf(a.table);
+    eq('lens popover: a moved thumb writes the lens, and the table stays on',
+      [other, other !== top, DR_MODEL.isTableOn(a.table), showsSimplified(a.table)],
+      [Number(thumb('other').getAttribute('aria-valuenow')), true, true, true]);
+    const notice = published.find(([topic]) => topic === 'state:settingsChanged');
+    eq('lens popover: the settings notice of a moved thumb holds the source page',
+      [notice[1].source, notice[1].settings.offsetOther], ['page', other]);
+  });
 })();
 
 (function lensPopover_followsTheSidebarsApply() {
@@ -1199,9 +1274,9 @@ const topicsOf = (published) => published.map(([topic]) => topic);
       b.button.fire('pointerup', { pointerType });
       b.button.fire('click', { stopPropagation() {} });
       eq(`lens popover: a long ${pointerType} press opens it, activates the table, toggles nothing, and shows no browser menu`,
-        [popover() !== null, activeTable === b.table, DR_MODEL.isTableOn(b.table), prevented], [true, true, false, 1]);
+        [popover() !== null, activeTable === b.table, DR_MODEL.isTableOn(b.table), prevented], [true, true, true, 1]);
       fireTouchTap(b.button);
-      eq(`lens popover: the ${pointerType} tap after the long press turns the table on`, DR_MODEL.isTableOn(b.table), true);
+      eq(`lens popover: the ${pointerType} tap after the long press turns the table off`, DR_MODEL.isTableOn(b.table), false);
     });
   }
   for (const pressEnd of ['pointerup', 'pointerleave', 'pointercancel']) {
@@ -1229,7 +1304,7 @@ const topicsOf = (published) => published.map(([topic]) => topic);
     a.button.fire('pointerleave', { pointerType: 'touch' });
     a.button.fire('click', { detail: 0, stopPropagation() {} });
     eq('lens popover: after a long press that slid off, the first keyboard press toggles',
-      DR_MODEL.isTableOn(a.table), true);
+      DR_MODEL.isTableOn(a.table), false);
   });
 })();
 
@@ -1274,11 +1349,11 @@ const topicsOf = (published) => published.map(([topic]) => topic);
   // the button's corner, and its bottom at the corner, or its top 30 pixels below
   // the corner when the window has no room for its 56 pixels above.
   for (const [name, corner, bodyShift, expected] of [
-    ['above the table pillbox', { left: 500, top: 100 }, 0, ['315px', '44px']],
-    ['above the table pillbox when it just fits', { left: 500, top: 56 }, 0, ['315px', '0px']],
-    ['below the table pillbox near the top of the window', { left: 500, top: 55 }, 0, ['315px', '85px']],
+    ['above the table pillbox', { left: 500, top: 100 }, 0, ['299px', '44px']],
+    ['above the table pillbox when it just fits', { left: 500, top: 56 }, 0, ['299px', '0px']],
+    ['below the table pillbox near the top of the window', { left: 500, top: 55 }, 0, ['299px', '85px']],
     ['at the window\'s left edge beside a narrow table', { left: 20, top: 100 }, 0, ['0px', '44px']],
-    ['above the table pillbox in a body the page shifts', { left: 500, top: 100 }, 150, ['165px', '-106px']],
+    ['above the table pillbox in a body the page shifts', { left: 500, top: 100 }, 150, ['149px', '-106px']],
   ]) {
     withLensPopoverPage(({ a, popover, hover }) => {
       a.button.setBox(corner);

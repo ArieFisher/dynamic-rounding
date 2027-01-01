@@ -576,39 +576,28 @@
 })();
 
 // ---------------------------------------------------------------------------
-// Colors of the other thumb and its label
+// Colors of the thumbs and the sidebar's labels
 // ---------------------------------------------------------------------------
 
-(function otherThumbAndLabelColors() {
+// Each row: a thumb's color, its rule in the lens control, and the sidebar's rule
+// for the label beside it.
+(function thumbAndLabelColors() {
   const sidebarHtml = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
-
-  // --- .dual-thumb.other.coupled background is #c48a6a ---
-  eq('lens control: .dual-thumb.other.coupled background is #c48a6a',
-    /\.dual-thumb\.other\.coupled\s*\{[^}]*background\s*:\s*#c48a6a/.test(lensControlCode), true);
-
-  // --- .dual-thumb.other (decoupled) background is #b3623d ---
-  // The rule may be a multi-line block; match the .dual-thumb.other { ... } block
-  // that is NOT the .coupled variant, and confirm it contains #b3623d.
-  // Strategy: find the line/block for the rule selector without .coupled.
-  const decoupledRuleMatch = lensControlCode.match(/\.dual-thumb\.other\s*\{[^}]*\}/);
-  const decoupledRule = decoupledRuleMatch ? decoupledRuleMatch[0] : '';
-  eq('lens control: .dual-thumb.other (decoupled) block is present',
-    decoupledRule.length > 0, true);
-  eq('lens control: .dual-thumb.other (decoupled) contains background #b3623d',
-    decoupledRule.includes('#b3623d'), true);
-
-  // --- Coupled-state other LABEL color is #c48a6a (matches the thumb) ---
-  // Rule: #lensControl.coupled .lbl.other { color: #c48a6a; }
-  eq('lens control: #lensControl.coupled .lbl.other color is #c48a6a',
-    /#lensControl\.coupled[^{]*\.lbl\.other\s*\{[^}]*color\s*:\s*#c48a6a/.test(sidebarHtml), true);
-
-  // Verify thumb and label use the EXACT same hex (consistency check).
-  const coupledLabelMatch = sidebarHtml.match(/#lensControl\.coupled[^{]*\.lbl\.other\s*\{[^}]*color\s*:\s*(#[0-9a-fA-F]{6})/);
-  const coupledThumbBgMatch = lensControlCode.match(/\.dual-thumb\.other\.coupled\s*\{[^}]*background\s*:\s*(#[0-9a-fA-F]{6})/);
-  const coupledLabelHex  = coupledLabelMatch  ? coupledLabelMatch[1].toLowerCase()  : 'MISSING';
-  const coupledThumbHex  = coupledThumbBgMatch ? coupledThumbBgMatch[1].toLowerCase() : 'MISSING';
-  eq('lens control consistency: coupled label hex === coupled thumb hex',
-    coupledLabelHex, coupledThumbHex);
+  const ruleOf = (css, selector) => css.split(selector + ' {')[1]?.split('}')[0] ?? 'no such rule';
+  withLensPopoverPage(({ a, hover, lensPart }) => {
+    hover(a);
+    const lensControlCss = lensPart('').textContent;
+    for (const [name, thumbSelector, labelSelector] of [
+      ['top', '.dual-thumb.top', '.lbl.top'],
+      ['other', '.dual-thumb.other', '.lbl.other'],
+      ['otherCoupled', '.dual-thumb.other.coupled', '#lensControl.coupled .lbl.other'],
+    ]) {
+      const color = DR_LENS_CONTROL.THUMB_COLORS[name];
+      eq(`thumb colors: the ${name} color is on the thumb and on the sidebar's label`,
+        [ruleOf(lensControlCss, thumbSelector).includes('background: ' + color),
+          ruleOf(sidebarHtml, '    ' + labelSelector).includes('color: ' + color)], [true, true]);
+    }
+  });
 })();
 
 // ---------------------------------------------------------------------------

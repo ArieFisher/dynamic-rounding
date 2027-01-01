@@ -16,11 +16,12 @@ A table loses its original values when a content script re-injection empties the
 
 ## The lens popover
 
-A mouse that stays on a table pillbox for 300 milliseconds opens the lens popover, a small card above it, or below it when the window has no room above, that holds the sidebar's lens control and nothing else. By touch or pen, a tap toggles the table and a half-second press opens the lens popover. Enter toggles when the table pillbox has the keyboard focus, and no key opens the lens popover; the sidebar's lens control takes the arrow keys.
+When a table is on, a mouse that stays on its table pillbox for 500 milliseconds opens the lens popover, a small card above it, or below it when the window has no room above. It holds the sidebar's lens control with a lens label for each thumb. A table that is off opens none, and a mouse that turns a table on and stays opens it after the same wait. By touch or pen, a tap toggles the table, and a half-second press opens the lens popover when the table is on. Enter toggles when the table pillbox has the keyboard focus, and no key opens the lens popover; the sidebar's lens control takes the arrow keys.
 
 - **Opening it makes its table active,** so an open sidebar switches to that table. It changes nothing on the page.
-- **A moved thumb saves the lens at once,** and the sidebar's thumbs move with it, as the lens popover's thumbs move with the sidebar's. A table that is off stays off and keeps the new lens for its next press.
-- **It stays open** while the mouse is on it or on its table pillbox, through a press on the table pillbox, and through a drag that leaves it. Until it closes, neither it nor the table pillbox moves sideways when the table's width changes. It closes 300 milliseconds after the mouse leaves, and at once on Escape, on a press elsewhere, and when its table pillbox hides.
+- **A moved thumb saves the lens at once,** and the sidebar's thumbs move with it, as the lens popover's thumbs move with the sidebar's. In the sidebar, a table that is off stays off and keeps the new lens for its next press.
+- **A lens label in each thumb's color states what the thumb rounds.** The top one holds the step in the table's own numbers, as in "10k+ → nearest 10k". The other holds a multiple, as in "< 10k → nearest 0.5 Order of Magnitude", because each of those values rounds to a step of its own order of magnitude.
+- **It stays open** while the mouse is on it, and through a drag that leaves it. A mouse that stays on the table pillbox closes it after one second, and opens it again after leaving the table pillbox and coming back. Until it closes, neither it nor the table pillbox moves sideways when the table's width changes. It closes 300 milliseconds after the mouse leaves, and at once when its table turns off, on Escape, on a press elsewhere, and when its table pillbox hides.
 
 ## Where the table pillbox sits
 
@@ -53,7 +54,7 @@ The sidebar holds a "Lens metrics" section below the lens control and above "Adv
 
 ## The starting lens
 
-A table starts at the lens the lens choice sets, -0.25 or -0.5, not at a fixed lens. The content script runs the lens choice once, when the table first becomes active: on a right-click, on the first press, or when its lens popover first opens. It compares the lens metrics at both lenses and takes -0.25 only when its gain in rounding error is large; the rule "The lens choice takes -0.25 only when its gain in rounding error is large" in the [design document](../docs/design.md#state-and-messages-in-the-extension) holds it. The sidebar's lens control shows the starting lens before the first press, and the first press rounds at it. An apply replaces it, and a later change to the table's data keeps it. A table whose shape changes, such as one that gains, loses, or swaps a column, keeps its lens and every other setting but the range expression, which becomes blank. A table that is on stays on and simplifies the columns it now holds.
+A table starts at the lens the lens choice sets, -0.25 or -0.5, not at a fixed lens. The content script runs the lens choice once, when the table first becomes active: on a right-click or on the first press. It compares the lens metrics at both lenses and takes -0.25 only when its gain in rounding error is large; the rule "The lens choice takes -0.25 only when its gain in rounding error is large" in the [design document](../docs/design.md#state-and-messages-in-the-extension) holds it. The sidebar's lens control shows the starting lens before the first press, and the first press rounds at it. An apply replaces it, and a later change to the table's data keeps it. A table whose shape changes, such as one that gains, loses, or swaps a column, keeps its lens and every other setting but the range expression, which becomes blank. A table that is on stays on and simplifies the columns it now holds.
 
 ## A first row that holds an amount or a percentage
 

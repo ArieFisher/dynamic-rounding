@@ -18,6 +18,9 @@ const DR_LENS_CONTROL = (() => {
   //    0:1M   0.25:2.5M  0.5:5M    1:10M
   const STOPS = [-2, -1.5, -1, -0.25, -0.5, 0, 0.25, 0.5, 1];
 
+  // Each thumb's color, and the other thumb's while the two are coupled.
+  const THUMB_COLORS = { top: '#1a73e8', other: '#b3623d', otherCoupled: '#c48a6a' };
+
   const STYLES = `
     .dual-wrap {
       position: relative;
@@ -51,14 +54,14 @@ const DR_LENS_CONTROL = (() => {
       transition: left .12s ease, background .15s;
       touch-action: none;
     }
-    .dual-thumb.top { background: #1a73e8; z-index: 2; }
+    .dual-thumb.top { background: ${THUMB_COLORS.top}; z-index: 2; }
     .dual-thumb.other {
-      background: #b3623d; z-index: 1;
+      background: ${THUMB_COLORS.other}; z-index: 1;
       border-radius: 0 0 12px 12px;
       height: 14px;
       top: 42px;
     }
-    .dual-thumb.other.coupled { background: #c48a6a; }
+    .dual-thumb.other.coupled { background: ${THUMB_COLORS.otherCoupled}; }
     .dual-thumb:focus-visible {
       outline: 2px solid #1a73e8;
       outline-offset: 2px;
@@ -235,6 +238,7 @@ const DR_LENS_CONTROL = (() => {
 
   return {
     createLensControl,
+    THUMB_COLORS,
     // Only the tests read the two names below.
     STOPS,
     stopPosition,

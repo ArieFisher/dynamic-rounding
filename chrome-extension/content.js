@@ -37,6 +37,8 @@ const DR_CONTROLLER = (() => {
   function writeTableSettings(table, settings, source) {
     DR_MODEL.setTableSettings(table, settings, source);
     applyTableSettings(table);
+    // After the apply, because the lens labels show the max magnitude it freezes.
+    DR_TABLE_PILLBOX_VIEW.redrawLensPopoverOf(table);
   }
 
   function writeInnerEnabled(innerTables, enabled, source) {
