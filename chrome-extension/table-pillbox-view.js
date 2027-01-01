@@ -37,10 +37,11 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
   const LENS_POPOVER_CLOSE_DELAY_MS = 300;
   // A mouse that rests on the table pillbox may want the toggle alone, so the
   // lens popover stops covering the page.
-  const LENS_POPOVER_UNUSED_CLOSE_DELAY_MS = 1000;
+  const LENS_POPOVER_FADE_DELAY_MS = 3000;
+  const LENS_POPOVER_FADE_MS = 1000;
   const LENS_POPOVER_LONG_PRESS_MS = 500;
-  // Wide enough for the longest lens label, such as "< 100M → nearest 0.05 Order
-  // of Magnitude", in the widest system font.
+  // Wide enough for the longest lens label, such as "100M+ @ 0.25 OoM (i.e.
+  // nearest 25M)", in the widest system font.
   const LENS_POPOVER_WIDTH_PX = 236;
   // isTablePillboxSpotClipped reads one style per ancestor on every reposition,
   // so this cap bounds that cost per table. Real pages nest a table well under
@@ -481,14 +482,33 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
   function openLensPopoverAfterMouse(table, e) {
     if (e.pointerType !== 'mouse') return;
     if (lensPopover && lensPopover.table === table) {
-      closeLensPopoverAfter(LENS_POPOVER_UNUSED_CLOSE_DELAY_MS);
+      fadeLensPopoverIfUnused();
       return;
     }
     clearTimeout(lensPopoverTimer);
     lensPopoverTimer = setTimeout(() => {
       openLensPopover(table);
-      closeLensPopoverAfter(LENS_POPOVER_UNUSED_CLOSE_DELAY_MS);
+      if (lensPopover) fadeLensPopoverIfUnused();
     }, LENS_POPOVER_OPEN_DELAY_MS);
+  }
+
+  function fadeLensPopoverIfUnused() {
+    keepLensPopover();
+    lensPopoverTimer = setTimeout(() => {
+      const { style } = lensPopover.hostEl;
+      style.transition = `opacity ${LENS_POPOVER_FADE_MS}ms`;
+      style.opacity = '0';
+      closeLensPopoverAfter(LENS_POPOVER_FADE_MS);
+    }, LENS_POPOVER_FADE_DELAY_MS);
+  }
+
+  // Stops the wait to close, and returns a fading lens popover to full strength
+  // at once.
+  function keepLensPopover() {
+    clearTimeout(lensPopoverTimer);
+    const { style } = lensPopover.hostEl;
+    style.transition = 'none';
+    style.opacity = '1';
   }
 
   function closeLensPopoverAfter(delayMs) {
@@ -570,7 +590,7 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
       },
     });
 
-    hostEl.addEventListener('pointerenter', () => clearTimeout(lensPopoverTimer));
+    hostEl.addEventListener('pointerenter', keepLensPopover);
     hostEl.addEventListener('pointerleave', closeLensPopoverAfterMouse);
     hostEl.addEventListener('mousedown', (e) => e.stopPropagation());
     hostEl.addEventListener('click', (e) => e.stopPropagation());
@@ -596,10 +616,10 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
     lensPopover.lensControl.drawLens(DR_MODEL.getTableSettings(table));
   }
 
-  // Each lens label states which values a thumb rounds and the step they round
-  // to. A value in the other band rounds to a step of its
-  // own order of magnitude, so that lens label gives the step as a multiple of
-  // one. With no max magnitude, both are blank.
+  // Each lens label states which values a thumb rounds, and the step they round
+  // to as a multiple of one order of magnitude. Every value in the top band
+  // rounds to one step, so the top lens label also gives the step itself. With
+  // no max magnitude, both are blank.
   function drawLensLabels({ topLabelEl, otherLabelEl, lensControl, maxMag }) {
     if (maxMag === null) {
       topLabelEl.textContent = otherLabelEl.textContent = '\u00a0';
@@ -608,10 +628,10 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
     const { formatStep, stepForOffset } = DR_ROUNDING;
     const { offsetTop, offsetOther } = lensControl.lens();
     const bound = Math.pow(10, maxMag);
-    topLabelEl.textContent =
-      `${DR_LENS_CONTROL.formatOomLabel(maxMag)} → nearest ${formatStep(stepForOffset(bound, offsetTop))}`;
-    otherLabelEl.textContent =
-      `< ${formatStep(bound)} → nearest ${formatStep(stepForOffset(1, offsetOther))} Order of Magnitude`;
+    const multipleOf = (offset) => `${formatStep(stepForOffset(1, offset))} OoM`;
+    topLabelEl.textContent = `${DR_LENS_CONTROL.formatOomLabel(maxMag)} @ ${multipleOf(offsetTop)}` +
+      ` (i.e. nearest ${formatStep(stepForOffset(bound, offsetTop))})`;
+    otherLabelEl.textContent = `<${formatStep(bound)} @ ${multipleOf(offsetOther)}`;
   }
 
   // Above the expanded table pillbox, with their right edges in line, so the
@@ -766,7 +786,8 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
     TABLE_PILLBOX_DOT_OVERHANG_PX,
     LENS_POPOVER_OPEN_DELAY_MS,
     LENS_POPOVER_CLOSE_DELAY_MS,
-    LENS_POPOVER_UNUSED_CLOSE_DELAY_MS,
+    LENS_POPOVER_FADE_DELAY_MS,
+    LENS_POPOVER_FADE_MS,
     LENS_POPOVER_LONG_PRESS_MS,
     closeLensPopover,
     TABLE_PILLBOX_CLIP_WALK_CAP,
