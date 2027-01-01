@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.46] - 2027-01-01
+
 ### Fixed
 
 - **Fewer counts and amounts read as a postal address.** A street word counts at the end of its phrase, or in a capitalized street name. "Close", "Park", "Point", "Row", "Run", and "Walk" count only with a capital letter. A currency code or a currency word beside a number, or a percent sign after it, keeps it a number.
