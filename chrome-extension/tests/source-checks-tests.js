@@ -584,15 +584,15 @@
 
   // --- .dual-thumb.other.coupled background is #c48a6a ---
   eq('lens control: .dual-thumb.other.coupled background is #c48a6a',
-    /\.dual-thumb\.other\.coupled\s*\{[^}]*background\s*:\s*#c48a6a/.test(sidebarHtml), true);
+    /\.dual-thumb\.other\.coupled\s*\{[^}]*background\s*:\s*#c48a6a/.test(lensControlCode), true);
 
   // --- .dual-thumb.other (decoupled) background is #b3623d ---
   // The rule may be a multi-line block; match the .dual-thumb.other { ... } block
   // that is NOT the .coupled variant, and confirm it contains #b3623d.
   // Strategy: find the line/block for the rule selector without .coupled.
-  const decoupledRuleMatch = sidebarHtml.match(/\.dual-thumb\.other\s*\{[^}]*\}/);
+  const decoupledRuleMatch = lensControlCode.match(/\.dual-thumb\.other\s*\{[^}]*\}/);
   const decoupledRule = decoupledRuleMatch ? decoupledRuleMatch[0] : '';
-  eq('lens control: .dual-thumb.other (decoupled) block is present in sidebar.html',
+  eq('lens control: .dual-thumb.other (decoupled) block is present',
     decoupledRule.length > 0, true);
   eq('lens control: .dual-thumb.other (decoupled) contains background #b3623d',
     decoupledRule.includes('#b3623d'), true);
@@ -604,7 +604,7 @@
 
   // Verify thumb and label use the EXACT same hex (consistency check).
   const coupledLabelMatch = sidebarHtml.match(/#lensControl\.coupled[^{]*\.lbl\.other\s*\{[^}]*color\s*:\s*(#[0-9a-fA-F]{6})/);
-  const coupledThumbBgMatch = sidebarHtml.match(/\.dual-thumb\.other\.coupled\s*\{[^}]*background\s*:\s*(#[0-9a-fA-F]{6})/);
+  const coupledThumbBgMatch = lensControlCode.match(/\.dual-thumb\.other\.coupled\s*\{[^}]*background\s*:\s*(#[0-9a-fA-F]{6})/);
   const coupledLabelHex  = coupledLabelMatch  ? coupledLabelMatch[1].toLowerCase()  : 'MISSING';
   const coupledThumbHex  = coupledThumbBgMatch ? coupledThumbBgMatch[1].toLowerCase() : 'MISSING';
   eq('lens control consistency: coupled label hex === coupled thumb hex',

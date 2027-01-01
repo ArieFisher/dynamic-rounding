@@ -112,6 +112,7 @@ const numberTextCode = joinedSources(numberTextFiles);
 const sidebarPageFiles = [...fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8')
   .matchAll(/<script\b[^>]*\ssrc="([^"]+)"/g)].map((match) => match[1]);
 const sidebarCoreCode = joinedSources(sidebarPageFiles.filter((file) => file.startsWith('core/')));
+const lensControlCode = fs.readFileSync(path.join(__dirname, 'lens-control.js'), 'utf8');
 // The detection layer's source: the four lib/dr-table files and the placement
 // step, in manifest order.
 const detectCode = joinedSources([

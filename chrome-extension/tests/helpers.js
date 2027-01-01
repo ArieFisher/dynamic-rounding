@@ -2595,16 +2595,21 @@ function makeIssue251SidebarHarness(opts) {
   let sidebarSrc = fs.readFileSync(path.join(__dirname, 'sidebar.js'), 'utf8');
   let evalError = null;
   let sidebar = null;
+  let lensControl = null;
   if (opts && opts.screenshotOn) {
     const off = 'const CAPTURE_SCREENSHOT_ON = false;';
     if (!sidebarSrc.includes(off)) evalError = new Error('sidebar.js holds no screenshot constant set to off');
     sidebarSrc = sidebarSrc.replace(off, 'const CAPTURE_SCREENSHOT_ON = true;');
   }
   try {
-    sidebar = eval(constantsCode + '\n' + sidebarCoreCode + '\n' + busCode + '\n' + sidebarSrc + '\nDR_SIDEBAR;');
+    [sidebar, lensControl] = eval([constantsCode, sidebarCoreCode, busCode, lensControlCode, sidebarSrc,
+      '[DR_SIDEBAR, DR_LENS_CONTROL];'].join('\n'));
   } catch (e) {
     evalError = e;
   }
+
+  // The lens control builds its own elements, so a test reaches each by its class.
+  const lensPart = (className) => elsById.dualWrap?.children.find((child) => child.className === className);
 
   return {
     statusEl, enabledEl, rangeExprEl, bodyClasses, evalError, tabMessages, tabRequests, captureMarkEls,
@@ -2614,6 +2619,8 @@ function makeIssue251SidebarHarness(opts) {
     tabListeners,
     // The sidebar's package object, or null when the sidebar did not load.
     sidebar,
+    // The lens control's package object, or null when the sidebar did not load.
+    lensControl,
     // The requests the sidebar sent to the service worker.
     pageMessages,
     // The page body, for the listeners the sidebar registers there.
@@ -2628,7 +2635,10 @@ function makeIssue251SidebarHarness(opts) {
     windowCloses() { return windowCloses; },
     // Fake the track's size before the press: the drag handler reads the
     // track's box once, at pointer down.
-    track: captureDoc.getElementById('dualWrap').querySelector('.dual-track'),
+    track: lensPart('dual-track'),
+    ticks: lensPart('dual-ticks'),
+    topThumb: lensPart('dual-thumb top'),
+    otherThumb: lensPart('dual-thumb other'),
     // The settings the redraw read answers with; a test that changes a field
     // changes the next answer.
     modelSettings,
@@ -2788,7 +2798,7 @@ function withSidebarLens(topStop, otherStop, body) {
   withSidebarHarness('lens control', {}, (h) => {
     const lens = sidebarLens(h);
     lens.draw(LENS_STOPS[topStop], LENS_STOPS[otherStop]);
-    body(h, lens, h.el('topThumb'), h.el('otherThumb'));
+    body(h, lens, h.topThumb, h.otherThumb);
   });
 }
 
