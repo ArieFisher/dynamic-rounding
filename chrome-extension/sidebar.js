@@ -178,12 +178,8 @@ const DR_SIDEBAR = (() => {
   const rangeExprEl = document.getElementById('rangeExpr');
 
   // ----- Lens control -----
-  const lensControlEl = document.getElementById('lensControl');
   const lensControl = DR_LENS_CONTROL.createLensControl(document.getElementById('dualWrap'), {
-    onDraw() {
-      lensControlEl.classList.toggle('coupled', lensControl.isCoupled());
-      renderLensPreview();
-    },
+    onDraw: renderLensPreview,
     onMove: applyNow,
   });
 
@@ -220,11 +216,6 @@ const DR_SIDEBAR = (() => {
   const STEP_LABEL_CLASS = 'step-label';
   const STEP_HEADER_CLASS = 'step-header';
 
-  // e.g. mag=5 → "100k+", mag=3 → "1k+", mag=0 → "1+", mag=-1 → "0.1+"
-  function formatOomLabel(mag) {
-    return DR_ROUNDING.formatStep(Math.pow(10, mag)) + '+';
-  }
-
   // Append one row to a lens preview element: a from cell, an arrow cell, and a
   // num cell. Returns the three cells by class name, so a caller can add a
   // label inside one.
@@ -251,7 +242,7 @@ const DR_SIDEBAR = (() => {
 
     const step = DR_ROUNDING.stepForOffset(Math.pow(10, maxMag), offset);
     appendSampleRow(el, 'row ' + STEP_HEADER_CLASS,
-      formatOomLabel(maxMag), 'nearest ' + DR_ROUNDING.formatStep(step));
+      DR_LENS_CONTROL.formatOomLabel(maxMag), 'nearest ' + DR_ROUNDING.formatStep(step));
     const num = rows[0].num;
     appendSampleRow(el, 'row example',
       'e.g. ' + formatSample(num), formatSample(DR_ROUNDING.roundWithOffset(num, offset)));
@@ -264,7 +255,7 @@ const DR_SIDEBAR = (() => {
     for (const { num } of rows) {
       const cells = appendSampleRow(el, 'row',
         formatSample(num), formatSample(DR_ROUNDING.roundWithOffset(num, offset)));
-      appendLabel(cells.from, OOM_LABEL_CLASS, formatOomLabel(DR_ROUNDING.magnitudeOf(num)));
+      appendLabel(cells.from, OOM_LABEL_CLASS, DR_LENS_CONTROL.formatOomLabel(DR_ROUNDING.magnitudeOf(num)));
       appendLabel(cells.num, STEP_LABEL_CLASS, DR_ROUNDING.formatStep(DR_ROUNDING.stepForOffset(num, offset)));
     }
   }
@@ -616,7 +607,6 @@ const DR_SIDEBAR = (() => {
   // Only the tests read these names.
   return {
     formatSample,
-    formatOomLabel,
     renderTopPreview,
     renderOtherPreview,
     drawLensMetrics,

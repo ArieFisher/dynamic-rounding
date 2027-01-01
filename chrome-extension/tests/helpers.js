@@ -2748,6 +2748,7 @@ const SIDEBAR_UNBOUND_MESSAGE = 'Right-click a table to connect it here.';
  * Returns:
  *   - indexOf(thumb): a thumb's stop index.
  *   - xOfStop(k): the x of the centre of stop k's column.
+ *   - isCoupled(): whether the lens control shows its thumbs as coupled.
  *   - draw(top, other): redraw the controls from a model whose offsets are
  *     these.
  *   - writes(): the settings of every write sent.
@@ -2759,6 +2760,7 @@ function sidebarLens(h) {
   return {
     indexOf(thumb) { return Math.round(parseFloat(thumb.style.left) * 9 / 100 - 0.5); },
     xOfStop(k) { return 100 + k * 100 + 50; },
+    isCoupled: () => h.el('dualWrap').classList.contains('coupled'),
     draw(top, other) {
       h.modelSettings.offsetTop = top;
       h.modelSettings.offsetOther = other;

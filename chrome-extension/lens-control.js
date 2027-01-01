@@ -5,7 +5,8 @@
  * it, the top thumb for offset_top and the other thumb for offset_other. This
  * file holds its markup, its styles, and what a drag or an arrow key does. The
  * page that shows one gives it an element to draw in, and writes the lens when
- * the user moves a thumb.
+ * the user moves a thumb. A page's own labels, with the class lbl and top or
+ * other, sit beside that element and take the thumbs' colors.
  */
 
 const DR_LENS_CONTROL = (() => {
@@ -54,6 +55,9 @@ const DR_LENS_CONTROL = (() => {
       transition: left .12s ease, background .15s;
       touch-action: none;
     }
+    .lbl.top { color: ${THUMB_COLORS.top}; }
+    .lbl.other { color: ${THUMB_COLORS.other}; }
+    .dual-wrap.coupled ~ .lbl.other { color: ${THUMB_COLORS.otherCoupled}; }
     .dual-thumb.top { background: ${THUMB_COLORS.top}; z-index: 2; }
     .dual-thumb.other {
       background: ${THUMB_COLORS.other}; z-index: 1;
@@ -61,7 +65,7 @@ const DR_LENS_CONTROL = (() => {
       height: 14px;
       top: 42px;
     }
-    .dual-thumb.other.coupled { background: ${THUMB_COLORS.otherCoupled}; }
+    .dual-wrap.coupled .dual-thumb.other { background: ${THUMB_COLORS.otherCoupled}; }
     .dual-thumb:focus-visible {
       outline: 2px solid #1a73e8;
       outline-offset: 2px;
@@ -97,9 +101,15 @@ const DR_LENS_CONTROL = (() => {
     return STOPS[Math.max(0, Math.min(STOPS.length - 1, k))];
   }
 
+  // The label of the values of one order of magnitude and above.
+  // e.g. mag=5 → "100k+", mag=3 → "1k+", mag=0 → "1+", mag=-1 → "0.1+"
+  function formatOomLabel(mag) {
+    return DR_ROUNDING.formatStep(Math.pow(10, mag)) + '+';
+  }
+
   // Build one lens control inside wrapEl. onDraw runs after every draw. onMove
   // runs after the draw when the user moved a thumb to another stop.
-  function createLensControl(wrapEl, { onDraw = () => {}, onMove }) {
+  function createLensControl(wrapEl, { onDraw, onMove }) {
     let topVal = DR_DEFAULTS.offsetTop;
     let otherVal = DR_DEFAULTS.offsetOther;
     let coupled = topVal === otherVal;
@@ -134,7 +144,7 @@ const DR_LENS_CONTROL = (() => {
     function render() {
       topThumb.style.left = stopPosition(topVal) + '%';
       otherThumb.style.left = stopPosition(otherVal) + '%';
-      otherThumb.classList.toggle('coupled', coupled);
+      wrapEl.classList.toggle('coupled', coupled);
       topThumb.setAttribute('aria-valuenow', String(topVal));
       otherThumb.setAttribute('aria-valuenow', String(otherVal));
       onDraw();
@@ -220,7 +230,6 @@ const DR_LENS_CONTROL = (() => {
     return {
       // The lens the thumbs show, under the settings' own key names.
       lens: () => ({ offsetTop: topVal, offsetOther: otherVal }),
-      isCoupled: () => coupled,
       // Show a lens from the table settings. A new lens with equal offsets draws
       // coupled. The lens already shown keeps its coupling, because a moved
       // thumb's own write can come back here while two thumbs meet in the middle
@@ -238,8 +247,9 @@ const DR_LENS_CONTROL = (() => {
 
   return {
     createLensControl,
+    formatOomLabel,
+    // Only the tests read the names below.
     THUMB_COLORS,
-    // Only the tests read the two names below.
     STOPS,
     stopPosition,
   };

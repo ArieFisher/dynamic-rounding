@@ -470,7 +470,8 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
   // --- The lens popover ---
   //
   // The page holds one at most, or null: { table, button, hostEl, topLabelEl,
-  // otherLabelEl, lensControl }. Its table is on: a table that is off shows its
+  // otherLabelEl, lensControl, maxMag }. maxMag is the max magnitude the lens
+  // labels show. Its table is on: a table that is off shows its
   // original values, so a moved thumb would change nothing the user sees.
   let lensPopover = null;
   // The one wait a mouse starts: to open the lens popover, or to close it.
@@ -550,18 +551,19 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
     const topLabelEl = document.createElement('div');
     const wrapEl = document.createElement('div');
     const otherLabelEl = document.createElement('div');
+    topLabelEl.className = 'lbl top';
+    otherLabelEl.className = 'lbl other';
     for (const el of [topLabelEl, wrapEl, otherLabelEl]) cardEl.appendChild(el);
     // The lens control is taller than its thumbs, so each lens label moves into
     // the blank space beside them.
     wrapEl.style.cssText = 'margin: -11px 0 -3px;';
 
-    const popover = { table, button: view.button, hostEl, topLabelEl, otherLabelEl };
+    const popover = { table, button: view.button, hostEl, topLabelEl, otherLabelEl,
+      maxMag: view.readMaxMagnitude(table) };
     // A drag outlives a lens popover that closes under it, and its table may
     // have left the registry by then, so a closed one publishes nothing.
     popover.lensControl = DR_LENS_CONTROL.createLensControl(wrapEl, {
-      onDraw() {
-        if (lensPopover === popover) drawLensLabels(popover);
-      },
+      onDraw: () => drawLensLabels(popover),
       onMove() {
         if (lensPopover !== popover) return;
         DR_BUS.publish('intent:changeLens', Object.assign({ table }, popover.lensControl.lens()));
@@ -578,33 +580,38 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
     view.button.classList.add('expanded');
     (document.body || document.documentElement).appendChild(hostEl);
     lensPopover = popover;
-    redrawLensPopoverOf(table);
+    popover.lensControl.drawLens(DR_MODEL.getTableSettings(table));
     positionLensPopover();
   }
 
+  // The controller calls this function after each apply, which has just frozen
+  // the table's max magnitude from its dataset.
   function redrawLensPopoverOf(table) {
     if (!lensPopover || lensPopover.table !== table) return;
-    if (DR_MODEL.isTableOn(table)) lensPopover.lensControl.drawLens(DR_MODEL.getTableSettings(table));
-    else closeLensPopover();
+    if (!DR_MODEL.isTableOn(table)) {
+      closeLensPopover();
+      return;
+    }
+    lensPopover.maxMag = DR_MODEL.getTableMaxMagnitude(table);
+    lensPopover.lensControl.drawLens(DR_MODEL.getTableSettings(table));
   }
 
   // Each lens label states which values a thumb rounds and the step they round
-  // to, in the thumb's color. A value in the other band rounds to a step of its
+  // to. A value in the other band rounds to a step of its
   // own order of magnitude, so that lens label gives the step as a multiple of
   // one. With no max magnitude, both are blank.
-  function drawLensLabels({ table, topLabelEl, otherLabelEl, lensControl }) {
-    const { THUMB_COLORS } = DR_LENS_CONTROL;
+  function drawLensLabels({ topLabelEl, otherLabelEl, lensControl, maxMag }) {
+    if (maxMag === null) {
+      topLabelEl.textContent = otherLabelEl.textContent = '\u00a0';
+      return;
+    }
     const { formatStep, stepForOffset } = DR_ROUNDING;
     const { offsetTop, offsetOther } = lensControl.lens();
-    topLabelEl.style.color = THUMB_COLORS.top;
-    otherLabelEl.style.color = lensControl.isCoupled() ? THUMB_COLORS.otherCoupled : THUMB_COLORS.other;
-    const maxMag = tablePillboxViews.get(table).readMaxMagnitude(table);
-    const isBlank = maxMag === null;
     const bound = Math.pow(10, maxMag);
-    topLabelEl.textContent = isBlank ? '\u00a0'
-      : `${formatStep(bound)}+ → nearest ${formatStep(stepForOffset(bound, offsetTop))}`;
-    otherLabelEl.textContent = isBlank ? '\u00a0'
-      : `< ${formatStep(bound)} → nearest ${formatStep(stepForOffset(1, offsetOther))} Order of Magnitude`;
+    topLabelEl.textContent =
+      `${DR_LENS_CONTROL.formatOomLabel(maxMag)} → nearest ${formatStep(stepForOffset(bound, offsetTop))}`;
+    otherLabelEl.textContent =
+      `< ${formatStep(bound)} → nearest ${formatStep(stepForOffset(1, offsetOther))} Order of Magnitude`;
   }
 
   // Above the expanded table pillbox, with their right edges in line, so the

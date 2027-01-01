@@ -102,7 +102,7 @@ withSidebarHarness('lens preview layout', {}, ({ sidebar, lensControl }) => {
     [-5, '0.00001+'],
   ];
   for (const [mag, label] of OOM_LABEL_CASES) {
-    eq('order of magnitude label: ' + mag + ' labels as "' + label + '"', sidebar.formatOomLabel(mag), label);
+    eq('order of magnitude label: ' + mag + ' labels as "' + label + '"', lensControl.formatOomLabel(mag), label);
   }
 
   // -------------------------------------------------------------------------
@@ -1534,9 +1534,8 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
 
 (function lensDragOtherThumbUncouples() {
   withSidebarLens(LENS_DEFAULT_STOP, LENS_DEFAULT_STOP, (h, lens, topThumb, otherThumb) => {
-    const lensEl = h.el('lensControl');
     eq('lens coupling: thumbs on the same stop show as coupled',
-      [otherThumb.classList.contains('coupled'), lensEl.classList.contains('coupled')], [true, true]);
+      lens.isCoupled(), true);
 
     otherThumb.fire('pointerdown', { clientX: lens.xOfStop(1), cancelable: true, preventDefault() {} });
     eq('lens coupling: a press on the other thumb moves that thumb alone',
@@ -1545,22 +1544,22 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
       lens.writes().map((w) => [w.offsetTop, w.offsetOther]),
       [[LENS_STOPS[LENS_DEFAULT_STOP], LENS_STOPS[1]]]);
     eq('lens coupling: a press on the other thumb shows the thumbs as uncoupled',
-      [otherThumb.classList.contains('coupled'), lensEl.classList.contains('coupled')], [false, false]);
+      lens.isCoupled(), false);
     h.fireDocument('pointerup', {});
     eq('lens coupling: releasing the other thumb on another stop leaves the thumbs uncoupled',
-      [otherThumb.classList.contains('coupled'), lensEl.classList.contains('coupled')], [false, false]);
+      lens.isCoupled(), false);
 
     topThumb.fire('pointerdown', { clientX: lens.xOfStop(7), cancelable: true, preventDefault() {} });
     eq('lens coupling: with the thumbs uncoupled, the top thumb moves alone',
       [lens.indexOf(topThumb), lens.indexOf(otherThumb)], [7, 1]);
     h.fireDocument('pointerup', {});
     eq('lens coupling: releasing the top thumb on another stop leaves the thumbs uncoupled',
-      otherThumb.classList.contains('coupled'), false);
+      lens.isCoupled(), false);
 
     otherThumb.fire('pointerdown', { clientX: lens.xOfStop(7), cancelable: true, preventDefault() {} });
     h.fireDocument('pointerup', {});
     eq('lens coupling: dragging the other thumb back to the top thumb\'s stop couples them again',
-      [otherThumb.classList.contains('coupled'), lensEl.classList.contains('coupled')], [true, true]);
+      lens.isCoupled(), true);
     topThumb.fire('pointerdown', { clientX: lens.xOfStop(3), cancelable: true, preventDefault() {} });
     eq('lens coupling: after recoupling, the top thumb moves the other thumb along',
       [lens.indexOf(topThumb), lens.indexOf(otherThumb)], [3, 3]);
@@ -1571,18 +1570,18 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
     topThumb.fire('pointerdown', { clientX: lens.xOfStop(0), cancelable: true, preventDefault() {} });
     h.fireDocument('pointerup', {});
     eq('lens coupling: dragging the top thumb onto the other thumb\'s stop couples them again',
-      otherThumb.classList.contains('coupled'), true);
+      lens.isCoupled(), true);
   });
 
   withSidebarLens(2, 6, (h, lens, topThumb, otherThumb) => {
     eq('lens coupling: a sidebar drawn with different offsets shows the thumbs as uncoupled',
-      otherThumb.classList.contains('coupled'), false);
+      lens.isCoupled(), false);
     otherThumb.fire('pointerdown', { clientX: lens.xOfStop(2), cancelable: true, preventDefault() {} });
     eq('lens coupling: a press on the other thumb at the top thumb\'s stop writes that stop',
       lens.writes().map((w) => [w.offsetTop, w.offsetOther]), [[LENS_STOPS[2], LENS_STOPS[2]]]);
     h.fireDocument('pointerup', {});
     eq('lens coupling: releasing the other thumb at the top thumb\'s stop couples them',
-      otherThumb.classList.contains('coupled'), true);
+      lens.isCoupled(), true);
   });
 })();
 
@@ -1613,7 +1612,7 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
             : [LENS_STOPS[LENS_DEFAULT_STOP], LENS_STOPS[LENS_DEFAULT_STOP + delta]]);
         eq('lens keys: ' + key + ' on the ' + which + ' thumb shows the coupling as ' +
           (which === 'top' ? 'kept' : 'broken'),
-          otherThumb.classList.contains('coupled'), which === 'top');
+          lens.isCoupled(), which === 'top');
       });
     }
   }
@@ -1632,7 +1631,7 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
         eq('lens keys: ' + key + ' on the ' + which + ' thumb at stop ' + end + ' sends no write',
           lens.writes().length, 0);
         eq('lens keys: ' + key + ' on the ' + which + ' thumb at stop ' + end + ' leaves the thumbs coupled',
-          otherThumb.classList.contains('coupled'), true);
+          lens.isCoupled(), true);
       });
     }
   }
@@ -1654,7 +1653,7 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
   withSidebarLens(5, 4, (h, lens, topThumb, otherThumb) => {
     otherThumb.fire('keydown', { key: 'ArrowRight', preventDefault() {} });
     eq('lens keys: a press that brings the other thumb to the top thumb\'s stop couples them',
-      [lens.indexOf(otherThumb), otherThumb.classList.contains('coupled')], [5, true]);
+      [lens.indexOf(otherThumb), lens.isCoupled()], [5, true]);
     topThumb.fire('keydown', { key: 'ArrowRight', preventDefault() {} });
     eq('lens keys: after recoupling, a top thumb press moves both thumbs',
       [lens.indexOf(topThumb), lens.indexOf(otherThumb)], [6, 6]);
@@ -1664,7 +1663,7 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
   withSidebarLens(2, 6, (h, lens, topThumb, otherThumb) => {
     topThumb.fire('keydown', { key: 'ArrowRight', preventDefault() {} });
     eq('lens keys: with the thumbs uncoupled, a top thumb press moves the top thumb alone',
-      [lens.indexOf(topThumb), lens.indexOf(otherThumb), otherThumb.classList.contains('coupled')],
+      [lens.indexOf(topThumb), lens.indexOf(otherThumb), lens.isCoupled()],
       [3, 6, false]);
   });
 })();
@@ -1715,7 +1714,7 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
   eq('draw controls: each switch shows its setting',
     switchNames.map((name) => h.el(name).checked), switchNames.map((name) => drawn[name]));
   eq('draw controls: the thumbs show the settings\' offsets, uncoupled',
-    [lens.indexOf(topThumb), lens.indexOf(otherThumb), otherThumb.classList.contains('coupled')],
+    [lens.indexOf(topThumb), lens.indexOf(otherThumb), lens.isCoupled()],
     [7, 2, false]);
 
   // A switch holding a number draws as on or off.
@@ -1731,7 +1730,7 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
   h.dispatch({ topic: 'state:tableSwitched' });
   eq('draw controls: settings holding only the on/off value draw every other control at its default',
     [h.enabledEl.checked, h.el('dateGranularity').value, h.el('timeGranularity').value, h.rangeExprEl.value,
-      lens.indexOf(topThumb), lens.indexOf(otherThumb), otherThumb.classList.contains('coupled')],
+      lens.indexOf(topThumb), lens.indexOf(otherThumb), lens.isCoupled()],
     [true, DR_DEFAULTS.dateGranularity, DR_DEFAULTS.timeGranularity, DR_DEFAULTS.rangeExpr,
       LENS_STOPS.indexOf(DR_DEFAULTS.offsetTop), LENS_STOPS.indexOf(DR_DEFAULTS.offsetOther),
       DR_DEFAULTS.offsetTop === DR_DEFAULTS.offsetOther]);
@@ -1758,7 +1757,7 @@ withSidebarHarness('bound tab', {}, ({ sidebar: { createBoundTab } }) => {
     h.dispatch({ topic: 'state:tableSwitched' });
     eq('draw controls: offsets ' + top + ' and ' + other + ' draw the thumbs on stops ' + topStop +
       ' and ' + otherStop + ', ' + (topStop === otherStop ? 'coupled' : 'uncoupled'),
-      [lens.indexOf(topThumb), lens.indexOf(otherThumb), otherThumb.classList.contains('coupled')],
+      [lens.indexOf(topThumb), lens.indexOf(otherThumb), lens.isCoupled()],
       [topStop, otherStop, topStop === otherStop]);
   }
   });
@@ -2357,7 +2356,7 @@ const SUBMIT_FAILED_TEXT = 'Submit failed; your remarks are kept.';
     };
     h.dispatch({ topic: 'state:tableSwitched' });
     eq('draw controls: settings with no offset draw both thumbs on the first stop, coupled',
-      [lens.indexOf(h.topThumb), lens.indexOf(h.otherThumb), h.otherThumb.classList.contains('coupled')],
+      [lens.indexOf(h.topThumb), lens.indexOf(h.otherThumb), lens.isCoupled()],
       [0, 0, true]);
   });
 })();

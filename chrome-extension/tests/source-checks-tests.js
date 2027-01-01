@@ -576,28 +576,32 @@
 })();
 
 // ---------------------------------------------------------------------------
-// Colors of the thumbs and the sidebar's labels
+// Colors of the thumbs and the labels beside them
 // ---------------------------------------------------------------------------
 
-// Each row: a thumb's color, its rule in the lens control, and the sidebar's rule
-// for the label beside it.
+// Each row: a thumb's color, the thumb's rule in the lens control, and the rule
+// for the label beside it. The lens control's style sheet reaches the labels of
+// the page that shows it, so the sidebar holds no color of its own for them.
 (function thumbAndLabelColors() {
   const sidebarHtml = fs.readFileSync(path.join(__dirname, 'sidebar.html'), 'utf8');
-  const ruleOf = (css, selector) => css.split(selector + ' {')[1]?.split('}')[0] ?? 'no such rule';
-  withLensPopoverPage(({ a, hover, lensPart }) => {
+  withLensPopoverPage(({ a, hover, lensPart, lensLabels }) => {
     hover(a);
-    const lensControlCss = lensPart('').textContent;
+    const ruleOf = (selector) => lensPart('').textContent.split('    ' + selector + ' {')[1]?.split('}')[0] ?? 'no such rule';
     for (const [name, thumbSelector, labelSelector] of [
       ['top', '.dual-thumb.top', '.lbl.top'],
       ['other', '.dual-thumb.other', '.lbl.other'],
-      ['otherCoupled', '.dual-thumb.other.coupled', '#lensControl.coupled .lbl.other'],
+      ['otherCoupled', '.dual-wrap.coupled .dual-thumb.other', '.dual-wrap.coupled ~ .lbl.other'],
     ]) {
       const color = DR_LENS_CONTROL.THUMB_COLORS[name];
-      eq(`thumb colors: the ${name} color is on the thumb and on the sidebar's label`,
-        [ruleOf(lensControlCss, thumbSelector).includes('background: ' + color),
-          ruleOf(sidebarHtml, '    ' + labelSelector).includes('color: ' + color)], [true, true]);
+      eq(`thumb colors: the ${name} color is on the thumb and on its label`,
+        [ruleOf(thumbSelector).includes('background: ' + color), ruleOf(labelSelector).includes('color: ' + color),
+          sidebarHtml.includes(labelSelector + ' {')], [true, true, false]);
     }
+    eq('thumb colors: the lens labels hold the classes those rules read',
+      lensLabels().map((el) => el.className), ['lbl top', 'lbl other']);
   });
+  eq('thumb colors: the sidebar\'s label of the other thumb follows the lens control',
+    /id="dualWrap"><\/div>\s*<div class="lbl other">/.test(sidebarHtml), true);
 })();
 
 // ---------------------------------------------------------------------------
