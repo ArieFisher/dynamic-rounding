@@ -1127,10 +1127,33 @@ const topicsOf = (published) => published.map(([topic]) => topic);
 (function lensPopover_reopensAfterAnUnusedClose() {
   withLensPopoverPage(({ a, popover, hover, wait }) => {
     hover(a);
-    wait(LENS_POPOVER_UNUSED_CLOSE_DELAY_MS);
+    wait(LENS_POPOVER_FADE_DELAY_MS);
+    wait(LENS_POPOVER_FADE_MS);
     a.button.fire('pointerleave', MOUSE);
     hover(a);
     eq('lens popover: a mouse that leaves the table pillbox and comes back opens it again', popover() !== null, true);
+  });
+})();
+
+(function lensPopover_fades() {
+  const fadeOf = (popover) => [popover().style.opacity, popover().style.transition];
+  const FULL = ['1', 'none'];
+  const FADING = ['0', `opacity ${LENS_POPOVER_FADE_MS}ms`];
+  withLensPopoverPage(({ a, popover, hover, wait }) => {
+    hover(a);
+    eq('lens popover: it opens at full strength', fadeOf(popover), FULL);
+    wait(LENS_POPOVER_FADE_DELAY_MS);
+    eq('lens popover: it fades once the mouse has stayed on its table pillbox past the fade delay', fadeOf(popover), FADING);
+    a.button.fire('pointerleave', MOUSE);
+    eq('lens popover: it keeps fading while the mouse leaves its table pillbox', fadeOf(popover), FADING);
+    a.button.fire('pointerenter', MOUSE);
+    eq('lens popover: a mouse back on its table pillbox during the fade returns it to full strength', fadeOf(popover), FULL);
+    wait(LENS_POPOVER_FADE_DELAY_MS);
+    eq('lens popover: that mouse starts the fade delay again', fadeOf(popover), FADING);
+    popover().fire('pointerenter', MOUSE);
+    eq('lens popover: a mouse that moves onto it during the fade returns it to full strength', fadeOf(popover), FULL);
+    wait(LENS_POPOVER_FADE_MS);
+    eq('lens popover: it stays open after that fade would have ended', popover() !== null, true);
   });
 })();
 
@@ -1138,11 +1161,11 @@ const topicsOf = (published) => published.map(([topic]) => topic);
 // labels.
 (function lensPopover_lensLabels() {
   for (const [text, offsetTop, offsetOther, expected] of [
-    ['12,345', 0, -0.5, ['10k+ → nearest 10k', '< 10k → nearest 0.5 Order of Magnitude']],
-    ['8,584,629', -2, -2, ['1M+ → nearest 10k', '< 1M → nearest 0.01 Order of Magnitude']],
-    ['8,584,629', -0.25, -1.5, ['1M+ → nearest 250k', '< 1M → nearest 0.05 Order of Magnitude']],
-    ['250', 1, 0.25, ['100+ → nearest 1k', '< 100 → nearest 2.5 Order of Magnitude']],
-    ['0.25', 0, 1, ['0.1+ → nearest 0.1', '< 0.1 → nearest 10 Order of Magnitude']],
+    ['12,345', 0, -0.5, ['10k+ @ 1 OoM (i.e. nearest 10k)', '<10k @ 0.5 OoM']],
+    ['8,584,629', -2, -2, ['1M+ @ 0.01 OoM (i.e. nearest 10k)', '<1M @ 0.01 OoM']],
+    ['8,584,629', -0.25, -1.5, ['1M+ @ 0.25 OoM (i.e. nearest 250k)', '<1M @ 0.05 OoM']],
+    ['250', 1, 0.25, ['100+ @ 10 OoM (i.e. nearest 1k)', '<100 @ 2.5 OoM']],
+    ['0.25', 0, 1, ['0.1+ @ 1 OoM (i.e. nearest 0.1)', '<0.1 @ 10 OoM']],
     ['n/a', 0, 0, ['\u00a0', '\u00a0']],
   ]) {
     withLensPopoverPage(({ hover, lensLabels }) => {
@@ -1163,7 +1186,7 @@ const topicsOf = (published) => published.map(([topic]) => topic);
     DR_MODEL.setTableMaxMagnitude(a.table, null);
     hover(a);
     eq('lens labels: a table turned on before its numbers arrived reads them from its dataset',
-      lensLabels()[0].textContent, '100+ → nearest 50');
+      lensLabels()[0].textContent, '100+ @ 0.5 OoM (i.e. nearest 50)');
   });
 })();
 
@@ -1173,7 +1196,7 @@ const topicsOf = (published) => published.map(([topic]) => topic);
     hover(a);
     press(thumb('other'), 'ArrowLeft');
     eq('lens labels: a moved thumb changes its own lens label alone', lensLabels().map((el) => el.textContent),
-      ['100+ → nearest 100', '< 100 → nearest 0.5 Order of Magnitude']);
+      ['100+ @ 1 OoM (i.e. nearest 100)', '<100 @ 0.5 OoM']);
   });
 })();
 
@@ -1181,6 +1204,11 @@ const topicsOf = (published) => published.map(([topic]) => topic);
 (function lensPopover_closing() {
   for (const [name, act, staysOpen] of [
     ['the mouse leaves the table pillbox', ({ a, wait }) => {
+      a.button.fire('pointerleave', MOUSE);
+      wait(LENS_POPOVER_CLOSE_DELAY_MS);
+    }, false],
+    ['the mouse leaves the table pillbox during the fade', ({ a, wait }) => {
+      wait(LENS_POPOVER_FADE_DELAY_MS);
       a.button.fire('pointerleave', MOUSE);
       wait(LENS_POPOVER_CLOSE_DELAY_MS);
     }, false],
@@ -1206,10 +1234,14 @@ const topicsOf = (published) => published.map(([topic]) => topic);
     ['a sidebar apply that turns its table off', ({ a }) => askContentScript({ topic: 'request:applySettings',
       settings: Object.assign(DR_MODEL.getTableSettings(a.table), { enabled: false }) }), false],
     ['a click that turns another table off', ({ b }) => writeTableSettings(b.table, { enabled: false }, 'page'), true],
-    ['the mouse stays on its table pillbox', ({ wait }) => wait(LENS_POPOVER_UNUSED_CLOSE_DELAY_MS), false],
+    ['the mouse stays on its table pillbox through the fade', ({ wait }) => {
+      wait(LENS_POPOVER_FADE_DELAY_MS);
+      wait(LENS_POPOVER_FADE_MS);
+    }, false],
     ['the mouse moves onto it and stays', ({ popover, wait }) => {
       popover().fire('pointerenter', MOUSE);
-      wait(LENS_POPOVER_UNUSED_CLOSE_DELAY_MS);
+      wait(LENS_POPOVER_FADE_DELAY_MS);
+      wait(LENS_POPOVER_FADE_MS);
     }, true],
     ['the removal of its table pillbox', ({ a }) => removeTablePillbox(a.table), false],
     ['the removal of another table pillbox', ({ b }) => removeTablePillbox(b.table), true],
