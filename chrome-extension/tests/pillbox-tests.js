@@ -1289,19 +1289,21 @@ const topicsOf = (published) => published.map(([topic]) => topic);
 })();
 
 (function lensPopover_position() {
-  // The button's corner and the window's height, and the lens popover's spot:
-  // its right edge 35 pixels right of the corner, and its top 30 pixels below
-  // it, or its bottom at the corner when the window has no room for its 56 pixels
-  // below.
-  for (const [name, corner, height, expected] of [
-    ['below the table pillbox', { left: 500, top: 100 }, 800, ['315px', '130px']],
-    ['above it near the bottom of the window', { left: 500, top: 760 }, 800, ['315px', '704px']],
-    ['at the window\'s left edge beside a narrow table', { left: 20, top: 100 }, 800, ['0px', '130px']],
+  // The button's drawn corner, how far the page's body shifts what sits in it,
+  // and the lens popover's spot in the body: its right edge 35 pixels right of
+  // the button's corner, and its top 30 pixels below it, or its bottom at the
+  // corner when the window has no room for its 56 pixels below.
+  for (const [name, corner, bodyShift, expected] of [
+    ['below the table pillbox', { left: 500, top: 100 }, 0, ['315px', '130px']],
+    ['above it near the bottom of the window', { left: 500, top: 760 }, 0, ['315px', '704px']],
+    ['at the window\'s left edge beside a narrow table', { left: 20, top: 100 }, 0, ['0px', '130px']],
+    ['below the table pillbox in a body the page shifts', { left: 500, top: 100 }, 150, ['165px', '-20px']],
   ]) {
     withLensPopoverPage(({ a, popover, wait }) => {
       const savedHeight = global.window.innerHeight;
-      global.window.innerHeight = height;
+      global.window.innerHeight = 800;
       a.button.setBox(corner);
+      Object.assign(a.button.style, { left: corner.left - bodyShift + 'px', top: corner.top - bodyShift + 'px' });
       a.button.fire('pointerenter', MOUSE);
       wait(LENS_POPOVER_OPEN_DELAY_MS);
       const { left, top } = popover().style;

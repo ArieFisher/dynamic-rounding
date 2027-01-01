@@ -64,9 +64,9 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
   // this many runs for one table, the view runs no further check for it.
   const PLACEMENT_CHECKS_PER_TABLE = 20;
 
-  // A table → { button, lastSpot, checkTimer }. lastSpot is the spot of the last
-  // reposition. A reposition sets lastSpot and checkTimer, so a new entry holds
-  // neither.
+  // A table → { button, pageX, lastSpot, checkTimer }. pageX is the horizontal
+  // spot the button was last given, in page coordinates, and lastSpot the spot of
+  // the last reposition. A reposition sets all three, so a new entry holds none.
   const tablePillboxViews = new WeakMap();
 
   // A table → { checksRun, faultCodes }. faultCodes holds the codes the
@@ -259,8 +259,8 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
     // popover is open, the table pillbox keeps its horizontal spot on the page,
     // so neither one moves away from the pointer.
     const isHeld = !!lensPopover && lensPopover.table === table;
-    const pageX = isHeld ? lensPopover.pageX : spotX + scrollX;
-    view.lastSpot = { x: pageX - scrollX, y: spotY };
+    if (!isHeld) view.pageX = spotX + scrollX;
+    view.lastSpot = { x: view.pageX - scrollX, y: spotY };
     schedulePlacementChecks(table, view);
     if (hiddenReason) {
       button.style.display = 'none';
@@ -269,7 +269,7 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
     }
     button.style.display = '';
     // The button's padding surrounds the dot.
-    const buttonLeft = pageX - TABLE_PILLBOX_DOT_PX / 2 - TABLE_PILLBOX_HIT_PAD_PX;
+    const buttonLeft = view.pageX - TABLE_PILLBOX_DOT_PX / 2 - TABLE_PILLBOX_HIT_PAD_PX;
     const buttonTop  = spotY + scrollY - TABLE_PILLBOX_DOT_PX / 2 - TABLE_PILLBOX_HIT_PAD_PX;
     button.style.left = buttonLeft + 'px';
     button.style.top  = buttonTop  + 'px';
@@ -450,9 +450,7 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
 
   // --- The lens popover ---
   //
-  // The page holds one at most: { table, button, hostEl, lensControl, pageX }, or
-  // null. pageX is the horizontal spot its table pillbox keeps, in page
-  // coordinates.
+  // The page holds one at most: { table, button, hostEl, lensControl }, or null.
   let lensPopover = null;
   // The one wait a mouse starts: to open the lens popover, or to close it.
   let lensPopoverTimer;
@@ -541,9 +539,7 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
 
     view.button.classList.add('expanded');
     (document.body || document.documentElement).appendChild(hostEl);
-    const pageX = view.button.getBoundingClientRect().left + windowScrollOffset().x +
-      TABLE_PILLBOX_HIT_PAD_PX + TABLE_PILLBOX_DOT_PX / 2;
-    lensPopover = { table, button: view.button, hostEl, lensControl, pageX };
+    lensPopover = { table, button: view.button, hostEl, lensControl };
     lensControl.drawLens(DR_MODEL.getTableSettings(table));
     positionLensPopover();
   }
@@ -559,20 +555,20 @@ const DR_TABLE_PILLBOX_VIEW = (() => {
     lensPopover.lensControl.drawLens(settings);
   }
 
-  // Below the expanded table pillbox, with their right edges in line. The
-  // button's top-left corner stays in place while the button expands, so the
-  // spot is read from that corner. Near the window's bottom edge the lens
-  // popover goes above the table pillbox.
+  // Below the expanded table pillbox, with their right edges in line, or above it
+  // near the window's bottom edge. The button's top-left corner stays in place
+  // while the button expands, so the lens popover is placed from that corner. It
+  // reads the button's own left and top, because both elements sit in the page
+  // body, and a page that positions its body shifts both by the same distance.
   function positionLensPopover() {
     const { hostEl, button } = lensPopover;
     const corner = button.getBoundingClientRect();
-    const scroll = windowScrollOffset();
-    const left = corner.left + TABLE_PILLBOX_HIT_PAD_PX + TABLE_PILLBOX_EXPANDED_WIDTH_PX - LENS_POPOVER_WIDTH_PX;
-    const below = corner.top + TABLE_PILLBOX_EXPANDED_HEIGHT_PX + 2 * TABLE_PILLBOX_HIT_PAD_PX;
+    const toLeft = TABLE_PILLBOX_HIT_PAD_PX + TABLE_PILLBOX_EXPANDED_WIDTH_PX - LENS_POPOVER_WIDTH_PX;
+    const toBelow = TABLE_PILLBOX_EXPANDED_HEIGHT_PX + 2 * TABLE_PILLBOX_HIT_PAD_PX;
     const height = hostEl.getBoundingClientRect().height;
-    const top = below + height > window.innerHeight ? corner.top - height : below;
-    hostEl.style.left = Math.max(0, left) + scroll.x + 'px';
-    hostEl.style.top = top + scroll.y + 'px';
+    const fitsBelow = corner.top + toBelow + height <= window.innerHeight;
+    hostEl.style.left = parseFloat(button.style.left) + Math.max(-corner.left, toLeft) + 'px';
+    hostEl.style.top = parseFloat(button.style.top) + (fitsBelow ? toBelow : -height) + 'px';
   }
 
   function repositionAllTablePillboxes() {
