@@ -1564,11 +1564,11 @@ const DR_IDENTIFIERS = (() => {
   //      below it that opens with a five-digit number and a capitalized word
   //      ("742 maple hill" above "60614 Springfield").
   // No form reads a heading. A comma or a currency sign before the street
-  // number, a currency code, a currency word, or a currency symbol beside it, or
-  // a percent sign after it keeps it a number ("1,250 people on the road",
-  // "$1250 per court", "1250 USD per court"). A currency code, a currency symbol,
-  // or a percent sign keeps the digits after a street line a number too ("1250
-  // Main St, Total 12345 USD").
+  // number, a currency code, a currency word, or a currency sign that is no letter
+  // beside it, or a percent sign after it keeps it a number ("1,250 people on the
+  // road", "$1250 per court", "1250 USD per court"). The same marks, currency
+  // words aside, keep the digits after a street line a number too ("1250 Main St,
+  // Total 12345 USD").
   // The nested repeats are capped: a street line takes one to four words of at
   // most 31 characters, a street number sits at most 80 characters from its
   // postal code, and a city takes one to five words. A text past one of these
@@ -1591,7 +1591,10 @@ const DR_IDENTIFIERS = (() => {
   // "Square" and "Sq" before one of these words open a unit of area ("2450
   // Living Sq Ft"), not the rest of an address ("1255 Union Sq W").
   const AREA_WORDS = ['Square', 'Sq'];
-  const AREA_UNIT_WORDS = ['Ft', 'Feet', 'Foot', 'Yards', 'Meters', 'Metres', 'Miles'];
+  const AREA_UNIT_WORDS = [
+    'Ft', 'Foot', 'Feet', 'Yd', 'Yds', 'Yard', 'Yards', 'Inch', 'Inches', 'Mi', 'Mile', 'Miles',
+    'Km', 'Kilometer', 'Kilometers', 'Kilometre', 'Kilometres', 'Meter', 'Meters', 'Metre', 'Metres',
+  ];
   const STATE_CODES = [
     'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA', 'HI', 'ID',
     'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS',
@@ -1609,11 +1612,11 @@ const DR_IDENTIFIERS = (() => {
   const HORIZONTAL_SPACE = DR_READER.GROUP_SPACE_PATTERN;
   const OPTIONAL_HORIZONTAL_SPACE = DR_READER.GROUP_SPACE_CLASS + '*';
   const NO_LETTER_OR_DIGIT_AFTER = '(?![\\p{L}\\p{M}\\d])';
-  // A street name's word: letters of any alphabet, or a street's own number
-  // ("42nd", "100", "72A", "12-Mile", "1000th"). Four bare digits are a second
-  // number ("1250 sold 4500 left per row").
+  // A street name's word: letters of any alphabet, or a number ("42nd", "100",
+  // "72A", "12-Mile"). A second number before the street word counts as a word,
+  // so both take one result ("1250 to 1300 per court").
   const WORD_TAIL = "[\\p{L}\\p{M}\\d'’.-]{0,30}";
-  const NUMBERED_STREET = `(?:\\d{1,3}(?:[A-Za-z]{1,2}|-\\p{L}${WORD_TAIL})?|\\d{4}[A-Za-z]{2})${NO_LETTER_OR_DIGIT_AFTER}`;
+  const NUMBERED_STREET = `\\d+(?:[A-Za-z]{1,2}|-\\p{L}${WORD_TAIL})?${NO_LETTER_OR_DIGIT_AFTER}`;
   const POSTAL_WORD = `(?:${NUMBERED_STREET}|\\p{L}${WORD_TAIL})`;
   const CAPITALIZED_WORD = `\\p{Lu}${WORD_TAIL}`;
   // After a number, a currency sign written in letters does not count, because
@@ -1622,10 +1625,9 @@ const DR_IDENTIFIERS = (() => {
   const CURRENCY_CODE_TOKEN = DR_NUMBERS_IN_TEXT.CURRENCY_CODE_TOKEN;
   const CURRENCY_WORD = `${DR_NUMBERS_IN_TEXT.CURRENCY_WORD_PATTERN}(?![\\p{L}\\p{M}])`;
   const MARK_AFTER = `${CURRENCY_MARK_GAP}(?:[%\\p{Sc}]|${CURRENCY_CODE_TOKEN})`;
-  // The two numbers of a range take one result ("1250 to 1300 per court").
   const ONE_STREET_NUMBER = '\\d+(?:[A-Za-z](?![A-Za-z]))?';
+  const STREET_NUMBER = `${ONE_STREET_NUMBER}(?:-${ONE_STREET_NUMBER})?`;
   const RANGE_WORD_BETWEEN = `${DR_READER.GROUP_SPACE_CLASS}{1,3}${DR_NUMBERS_IN_TEXT.RANGE_WORD}${DR_READER.GROUP_SPACE_CLASS}{1,3}`;
-  const STREET_NUMBER = `${ONE_STREET_NUMBER}(?:(?:-|${RANGE_WORD_BETWEEN})${ONE_STREET_NUMBER})?`;
   const UNIT_DESIGNATOR_PATTERN = `(?:(?<![A-Za-z])(?:${anyCaseAlternation(UNIT_DESIGNATOR_WORDS)})\\.?${HORIZONTAL_SPACE}\\d+[A-Za-z]?(?![A-Za-z0-9])|#${OPTIONAL_HORIZONTAL_SPACE}\\d+[A-Za-z]?(?![A-Za-z0-9]))`;
   const UNIT_DESIGNATOR_SEPARATOR = `(?:${OPTIONAL_HORIZONTAL_SPACE},${OPTIONAL_HORIZONTAL_SPACE}|${OPTIONAL_HORIZONTAL_SPACE},?${OPTIONAL_HORIZONTAL_SPACE}\\r?\\n${OPTIONAL_HORIZONTAL_SPACE}|${HORIZONTAL_SPACE})`;
   const US_ZIP = '\\d{5}(?:-\\d{4})?(?![0-9])';
@@ -1634,14 +1636,18 @@ const DR_IDENTIFIERS = (() => {
   const ZIP_AFTER_STREET = `(?=\\d{5})(?<!(?:\\p{Sc}|${CURRENCY_CODE_TOKEN})${CURRENCY_MARK_GAP})${US_ZIP}${NOT_PART_OF_A_LARGER_NUMBER}(?!${MARK_AFTER})`;
   const CITY_ZIP = `(?:${CAPITALIZED_WORD},?${HORIZONTAL_SPACE}){1,5}${ZIP_AFTER_STREET}`;
   // One or two letters that end the phrase ("1255 king st w, toronto"). A capture
-  // holds other letters in their place, so the pattern names no direction.
+  // holds other letters in their place, so the pattern names no direction. None
+  // follows "Square" or "Sq", because "sq m" is a unit of area.
   const SHORT_DIRECTION = `${HORIZONTAL_SPACE}[A-Za-z]{1,2}${NO_LETTER_OR_DIGIT_AFTER}\\.?`;
   const ENDS_ITS_PHRASE = `(?!${OPTIONAL_HORIZONTAL_SPACE}[\\p{L}\\d])`;
   const ADDRESS_GOES_ON = `(?=${HORIZONTAL_SPACE}(?:${UNIT_DESIGNATOR_PATTERN}|${ZIP_AFTER_STREET}|${CITY_ZIP}))`;
   const STREET_LINE_END = `${NO_LETTER_OR_DIGIT_AFTER}(?:\\.|(?!\\.))`;
   const streetWordsPattern = (words, source) => `(?:${longestFirst(words).map(source).join('|')})${STREET_LINE_END}`;
   const NOT_AREA_WORDS = STREET_WORDS.filter((word) => !AREA_WORDS.includes(word));
-  const STREET_LINE = `${STREET_NUMBER}${HORIZONTAL_SPACE}(?:${POSTAL_WORD}${HORIZONTAL_SPACE}){1,4}(?:${streetWordsPattern(NOT_AREA_WORDS, streetWordSource)}(?:${SHORT_DIRECTION})?|${streetWordsPattern(AREA_WORDS, anyCaseWord)})(?:${ENDS_ITS_PHRASE}|${ADDRESS_GOES_ON})`;
+  // The second number of a range whose first number stands outside the street
+  // line is an amount too ("USD 1250 to 1300 per court").
+  const NOT_THE_END_OF_A_RANGE = `(?<!\\d(?:${MARK_AFTER})?${RANGE_WORD_BETWEEN})`;
+  const STREET_LINE = `${NOT_THE_END_OF_A_RANGE}${STREET_NUMBER}${HORIZONTAL_SPACE}(?:${POSTAL_WORD}${HORIZONTAL_SPACE}){1,4}(?:${streetWordsPattern(NOT_AREA_WORDS, streetWordSource)}(?:${SHORT_DIRECTION})?|${streetWordsPattern(AREA_WORDS, anyCaseWord)})(?:${ENDS_ITS_PHRASE}|${ADDRESS_GOES_ON})`;
   const CAPITALIZED_STREET_LINE = `${STREET_NUMBER}${HORIZONTAL_SPACE}(?:(?:${NUMBERED_STREET}|${CAPITALIZED_WORD})${HORIZONTAL_SPACE}){1,4}(?=\\p{Lu})(?:${streetWordsPattern(NOT_AREA_WORDS, anyCaseWord)}|${streetWordsPattern(AREA_WORDS, anyCaseWord)}(?!${HORIZONTAL_SPACE}(?:${anyCaseAlternation(AREA_UNIT_WORDS)})${NO_LETTER_OR_DIGIT_AFTER}))`;
   const POSTAL_ADDRESS_FORM_1 = `(?:${STREET_LINE}|${CAPITALIZED_STREET_LINE})(?:${UNIT_DESIGNATOR_SEPARATOR}${UNIT_DESIGNATOR_PATTERN})?(?:${UNIT_DESIGNATOR_SEPARATOR}(?:${ZIP_AFTER_STREET}|${CITY_ZIP}))?`;
   const NO_DIGIT_CHAR = '[^\\d]';
@@ -1651,13 +1657,11 @@ const DR_IDENTIFIERS = (() => {
   const PO_BOX_PREFIX_PATTERN = `${anyCaseWord('P')}\\.?${anyCaseWord('O')}\\.?`;
   const PO_BOX_PATTERN = `(?<![A-Za-z])${PO_BOX_PREFIX_PATTERN}${HORIZONTAL_SPACE}${anyCaseWord(PO_BOX_WORDS[0])}(?![A-Za-z])${HORIZONTAL_SPACE}\\d+(?![0-9])`;
   const POSTAL_ADDRESS_FORM_2_STATE = `(?<=,)\\s*${STATE_ZIP}`;
-  // The one place that tells a street number from an amount. The lookahead comes
-  // first, so the longer checks run only on a number that a space follows, with a
-  // comma at most between them. Most cells hold none.
-  const POSTAL_ADDRESS_START = SPAN_START + '(?=\\d+[A-Za-z]?(?:-\\d+[A-Za-z]?)?,?\\s+[\\p{L}\\d])(?<!,)'
-    + `(?!${STREET_NUMBER}(?:${MARK_AFTER}|${CURRENCY_MARK_GAP}${CURRENCY_WORD}))`
-    + `(?<!(?:${DR_READER.CURRENCY_SIGN_ALTERNATION}|${CURRENCY_CODE_TOKEN}|${CURRENCY_WORD})${CURRENCY_MARK_GAP})`
-    + `(?<!\\d(?:${MARK_AFTER})?${RANGE_WORD_BETWEEN})`;
+  // The one place that tells a street number from an amount. A mark on either
+  // number of a range holds for both ("USD 1250-1300", "1250 to 1300 USD").
+  const POSTAL_ADDRESS_START = SPAN_START + '(?=\\d)(?<!,)'
+    + `(?!${STREET_NUMBER}(?:${RANGE_WORD_BETWEEN}${ONE_STREET_NUMBER})?(?:${MARK_AFTER}|${CURRENCY_MARK_GAP}${CURRENCY_WORD}))`
+    + `(?<!(?:${DR_READER.CURRENCY_SIGN_ALTERNATION}|${CURRENCY_CODE_TOKEN}|${CURRENCY_WORD})${CURRENCY_MARK_GAP}(?:\\d{1,15}-)?)`;
   const POSTAL_ADDRESS_RE = new RegExp(
     `(?:${POSTAL_ADDRESS_START}(?:${POSTAL_ADDRESS_FORM_4}|${POSTAL_ADDRESS_FORM_3}|${POSTAL_ADDRESS_FORM_1})${SPAN_END}` +
     `|${SPAN_START}(?:${PO_BOX_PATTERN}|${POSTAL_ADDRESS_FORM_2_STATE})${SPAN_END})`, 'gu');

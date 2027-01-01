@@ -215,14 +215,14 @@ const DR_REDACTION = (() => {
   };
 
   // The words the classification ladder reads, from the number library's own
-  // lists: one pattern for the words the library reads in any case (the month
-  // names, the "ISBN" word, "localhost", the street words, six of
-  // which count only with a capital letter, the unit of area words, the unit
-  // designator words, the PO box words, and the starts of a web address), and one
-  // for the rest (including US state codes in capitals). Four single letters have
-  // no list, so each stays only in one shape. Three stay in the shape the ladder reads
-  // them in: an exponent's "E" between a number's digits, which the number
-  // reader's conversion reads; an ISO date-time's "Z" after a clock time
+  // lists: one pattern for the words kept in any case (the month names, the
+  // "ISBN" word, "localhost", the street words, six of which count only with a
+  // capital letter, the unit of area words, the unit designator words, the PO box
+  // words, and the starts of a web address), and one for the rest (including US
+  // state codes in capitals). Four single letters have no list, so each stays
+  // only in one shape. Three stay in the shape the ladder reads them in: an
+  // exponent's "E" between a number's digits, which the number reader's
+  // conversion reads; an ISO date-time's "Z" after a clock time
   // (ISO_DATE_TIME_RE in the date file); and an ISBN-10's check letter after
   // nine digits (ISBN_BODY_PATTERN in the identifier file). The quarter's "Q"
   // stays before its digit, in either case, the shape the date rounding writes
