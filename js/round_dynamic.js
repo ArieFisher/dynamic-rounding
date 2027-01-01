@@ -1549,7 +1549,11 @@ const DR_IDENTIFIERS = (() => {
   //   1. A street line: a street number, one to four words, and a street word
   //      ("742 maple road", "1255 Martin Luther King Jr Blvd"), with an
   //      optional unit designator and its number ("Apt 1205", "Suite 1400",
-  //      "#1205") and US ZIP code after it.
+  //      "#1205") and US ZIP code after it, and a city in capitalized words
+  //      before the ZIP code ("1250 Main St, Springfield 62704"). The street
+  //      word ends its phrase, so "1250 tests way above plan" rounds. Other
+  //      words may follow it when the street name and the street word are
+  //      capitalized ("742 Maple Road north of the river").
   //   2. A PO box, or a US state code after a comma with a ZIP code after it
   //      (", IL 62704").
   //   3. A street number before a postal code, with no other number but a unit
@@ -1559,12 +1563,13 @@ const DR_IDENTIFIERS = (() => {
   //   4. A street number and two or more words on one line, with a line right
   //      below it that opens with a five-digit number and a capitalized word
   //      ("742 maple hill" above "60614 Springfield").
-  // No form reads a heading. A comma or a currency sign before the street
-  // number keeps it a number ("1,250 people on the road", "$1250 per court").
+  // No form reads a heading. A comma before the street number, a currency sign
+  // or a currency code beside it, or a percent sign after it keeps it a number
+  // ("1,250 people on the road", "$1250 per court", "1250 USD per court").
   // The nested repeats are capped: a street line takes one to four words of at
   // most 31 characters, a street number sits at most 80 characters from its
-  // postal code, and a currency sign sits at most 24 horizontal spaces before
-  // the street number. A text past a cap does not match the form, so its
+  // postal code, a city takes one to five words, and a currency sign or code sits
+  // at most 24 horizontal spaces from the street number. A text past a cap does not match the form, so its
   // numbers round, and a long text scans in time linear in its length.
   const canadianPostalCode = (letters) => `[${letters}]\\d[${letters}]\\s?\\d[${letters}]\\d`;
   const ukPostalCode = (letters) => `[${letters}]{1,2}\\d[${letters}\\d]?\\s?\\d[${letters}]{2}`;
@@ -1576,6 +1581,12 @@ const DR_IDENTIFIERS = (() => {
     'Hwy', 'Sq', 'Trl', 'Cres', 'Way', 'Loop', 'Row', 'Walk', 'Park', 'Ridge',
     'Run', 'Xing', 'Pt',
   ];
+  // The street words that ordinary text also ends a phrase with ("1250 shares at
+  // close", "1250 points per row"), so each counts only with a capital letter.
+  const EVERYDAY_STREET_WORDS = ['Close', 'Park', 'Point', 'Row', 'Run', 'Walk'];
+  // The street words that also open a unit of area ("2450 Living Sq Ft"), so
+  // each ends its phrase, with or without capital letters.
+  const AREA_WORDS = ['Square', 'Sq'];
   const STATE_CODES = [
     'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA', 'HI', 'ID',
     'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS',
@@ -1586,19 +1597,32 @@ const DR_IDENTIFIERS = (() => {
   const UNIT_DESIGNATOR_WORDS = ['Apartment', 'Suite', 'Unit', 'Apt', 'Ste'];
   const PO_BOX_WORDS = ['Box'];
   const anyCaseWord = (word) => DR_NUMBERS_IN_TEXT.anyCaseSource(DR_READER.escapeRegexSource(word));
-  const anyCaseAlternation = (words) => words.slice().sort((a, b) => b.length - a.length)
-    .map(anyCaseWord).join('|');
+  const longestFirst = (words) => words.slice().sort((a, b) => b.length - a.length);
+  const anyCaseAlternation = (words) => longestFirst(words).map(anyCaseWord).join('|');
+  const streetWordSource = (word) =>
+    (EVERYDAY_STREET_WORDS.includes(word) ? word[0] + anyCaseWord(word.slice(1)) : anyCaseWord(word));
   const HORIZONTAL_SPACE = DR_READER.GROUP_SPACE_PATTERN;
   const OPTIONAL_HORIZONTAL_SPACE = DR_READER.GROUP_SPACE_CLASS + '*';
-  const POSTAL_WORD = "[A-Za-z0-9][A-Za-z0-9'.-]{0,30}";
-  const STREET_NUMBER = '\\d+[A-Za-z]?(?:-\\d+[A-Za-z]?)?';
-  const STREET_WORD_PATTERN = `(?:${anyCaseAlternation(STREET_WORDS)})(?![A-Za-z])\\.?`;
+  // A street name's word: letters of any alphabet, or a street's own number of
+  // at most three digits ("42nd", "100").
+  const NUMBERED_STREET = '\\d{1,3}(?:[A-Za-z]{2})?(?![\\p{L}\\p{M}\\d])';
+  const WORD_TAIL = "[\\p{L}\\p{M}\\d'’.-]{0,30}";
+  const POSTAL_WORD = `(?:${NUMBERED_STREET}|\\p{L}${WORD_TAIL})`;
+  const CAPITALIZED_WORD = `\\p{Lu}${WORD_TAIL}`;
+  const CURRENCY_TOKEN_GAP = DR_READER.GROUP_SPACE_CLASS + '{0,24}';
+  const STREET_NUMBER = `\\d+[A-Za-z]?(?:-\\d+[A-Za-z]?)?(?!${CURRENCY_TOKEN_GAP}(?:[%\\p{Sc}]|${DR_NUMBERS_IN_TEXT.CURRENCY_CODE_TOKEN}))`;
+  const STREET_WORD_END = '(?![\\p{L}\\p{M}\\d])';
   const UNIT_DESIGNATOR_PATTERN = `(?:(?<![A-Za-z])(?:${anyCaseAlternation(UNIT_DESIGNATOR_WORDS)})\\.?${HORIZONTAL_SPACE}\\d+[A-Za-z]?(?![A-Za-z0-9])|#${OPTIONAL_HORIZONTAL_SPACE}\\d+[A-Za-z]?(?![A-Za-z0-9]))`;
   const UNIT_DESIGNATOR_SEPARATOR = `(?:${OPTIONAL_HORIZONTAL_SPACE},${OPTIONAL_HORIZONTAL_SPACE}|${OPTIONAL_HORIZONTAL_SPACE},?${OPTIONAL_HORIZONTAL_SPACE}\\r?\\n${OPTIONAL_HORIZONTAL_SPACE}|${HORIZONTAL_SPACE})`;
   const US_ZIP = '\\d{5}(?:-\\d{4})?(?![0-9])';
   const STATE_ZIP = `(?<![A-Za-z])(?:${STATE_CODES.join('|')})(?![A-Za-z])${HORIZONTAL_SPACE}${US_ZIP}`;
-  const POSTAL_ADDRESS_FORM_4 = `${STREET_NUMBER}${HORIZONTAL_SPACE}(?:${POSTAL_WORD}${HORIZONTAL_SPACE}){1,3}${POSTAL_WORD}[.,]?${OPTIONAL_HORIZONTAL_SPACE}\\r?\\n${OPTIONAL_HORIZONTAL_SPACE}\\d{5}(?!\\d)${HORIZONTAL_SPACE}[A-Z][A-Za-z'.-]{0,30}(?![A-Za-z])`;
-  const POSTAL_ADDRESS_FORM_1 = `${STREET_NUMBER}${HORIZONTAL_SPACE}(?:${POSTAL_WORD}${HORIZONTAL_SPACE}){1,4}${STREET_WORD_PATTERN}(?:${UNIT_DESIGNATOR_SEPARATOR}${UNIT_DESIGNATOR_PATTERN})?(?:${UNIT_DESIGNATOR_SEPARATOR}${US_ZIP})?`;
+  const POSTAL_ADDRESS_FORM_4 = `${STREET_NUMBER}${HORIZONTAL_SPACE}(?:${POSTAL_WORD}${HORIZONTAL_SPACE}){1,3}${POSTAL_WORD}[.,]?${OPTIONAL_HORIZONTAL_SPACE}\\r?\\n${OPTIONAL_HORIZONTAL_SPACE}\\d{5}(?!\\d)${HORIZONTAL_SPACE}${CAPITALIZED_WORD}(?![\\p{L}\\p{M}])`;
+  const CITY_ZIP = `(?:${CAPITALIZED_WORD},?${HORIZONTAL_SPACE}){1,5}${US_ZIP}${NOT_PART_OF_A_LARGER_NUMBER}`;
+  const ENDS_ITS_PHRASE = `(?!${OPTIONAL_HORIZONTAL_SPACE}[\\p{L}\\d])`;
+  const ADDRESS_GOES_ON = `(?=${HORIZONTAL_SPACE}(?:${UNIT_DESIGNATOR_PATTERN}|${US_ZIP}|${CITY_ZIP}))`;
+  const STREET_LINE = `${STREET_NUMBER}${HORIZONTAL_SPACE}(?:${POSTAL_WORD}${HORIZONTAL_SPACE}){1,4}(?:${longestFirst(STREET_WORDS).map(streetWordSource).join('|')})${STREET_WORD_END}(?:\\.|${ENDS_ITS_PHRASE}|${ADDRESS_GOES_ON})`;
+  const CAPITALIZED_STREET_LINE = `${STREET_NUMBER}${HORIZONTAL_SPACE}(?:(?:${NUMBERED_STREET}|${CAPITALIZED_WORD})${HORIZONTAL_SPACE}){1,4}(?=\\p{Lu})(?:${anyCaseAlternation(STREET_WORDS.filter((word) => !AREA_WORDS.includes(word)))})${STREET_WORD_END}\\.?`;
+  const POSTAL_ADDRESS_FORM_1 = `(?:${STREET_LINE}|${CAPITALIZED_STREET_LINE})(?:${UNIT_DESIGNATOR_SEPARATOR}${UNIT_DESIGNATOR_PATTERN})?(?:${UNIT_DESIGNATOR_SEPARATOR}(?:${US_ZIP}|${CITY_ZIP}))?`;
   const NO_DIGIT_CHAR = '[^\\d]';
   const POSTAL_ADDRESS_BETWEEN = `${NO_DIGIT_CHAR}{0,40}(?:${UNIT_DESIGNATOR_PATTERN})?${NO_DIGIT_CHAR}{0,40}`;
   const POSTAL_CODE_IN_ADDRESS = `(?:${STATE_ZIP}|(?<![A-Za-z0-9])${canadianPostalCode('A-Z')}(?![A-Za-z0-9])|(?<![A-Za-z0-9])${ukPostalCode('A-Z')}(?![A-Za-z0-9]))`;
@@ -1606,12 +1630,11 @@ const DR_IDENTIFIERS = (() => {
   const PO_BOX_PREFIX_PATTERN = `${anyCaseWord('P')}\\.?${anyCaseWord('O')}\\.?`;
   const PO_BOX_PATTERN = `(?<![A-Za-z])${PO_BOX_PREFIX_PATTERN}${HORIZONTAL_SPACE}${anyCaseWord(PO_BOX_WORDS[0])}(?![A-Za-z])${HORIZONTAL_SPACE}\\d+(?![0-9])`;
   const POSTAL_ADDRESS_FORM_2_STATE = `(?<=,)\\s*${STATE_ZIP}`;
-  const CURRENCY_SIGN_GAP = DR_READER.GROUP_SPACE_CLASS + '{0,24}';
-  const CURRENCY_SIGN_LOOKBEHIND = `(?<!(?:${DR_READER.CURRENCY_SIGN_ALTERNATION})${CURRENCY_SIGN_GAP})`;
-  const POSTAL_ADDRESS_START = SPAN_START + '(?<!,)' + CURRENCY_SIGN_LOOKBEHIND;
+  const NOT_AFTER_A_CURRENCY_TOKEN = `(?<!(?:${DR_READER.CURRENCY_SIGN_ALTERNATION}|${DR_NUMBERS_IN_TEXT.CURRENCY_CODE_TOKEN})${CURRENCY_TOKEN_GAP})`;
+  const POSTAL_ADDRESS_START = SPAN_START + '(?<!,)' + NOT_AFTER_A_CURRENCY_TOKEN;
   const POSTAL_ADDRESS_RE = new RegExp(
     `(?:${POSTAL_ADDRESS_START}(?:${POSTAL_ADDRESS_FORM_4}|${POSTAL_ADDRESS_FORM_3}|${POSTAL_ADDRESS_FORM_1})${SPAN_END}` +
-    `|${SPAN_START}(?:${PO_BOX_PATTERN}|${POSTAL_ADDRESS_FORM_2_STATE})${SPAN_END})`, 'g');
+    `|${SPAN_START}(?:${PO_BOX_PATTERN}|${POSTAL_ADDRESS_FORM_2_STATE})${SPAN_END})`, 'gu');
 
   // --- ISBN-10 and ISBN-13 ---
   // An optional "ISBN" word (with an optional "-10"/"-13" and an optional
